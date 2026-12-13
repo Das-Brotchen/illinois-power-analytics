@@ -1,0 +1,58 @@
+services:
+  db:
+    image: postgis/postgis:18-3.6
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cybergis}
+      POSTGRES_USER: ${POSTGRES_USER:-cybergis}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cybergis}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
+
+  init-db:
+    build: .
+    command: ["/app/.venv/bin/python", "scripts/bootstrap_database.py"]
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-cybergis}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-cybergis}
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      # Loopback only: cloudflared on this host can connect, the LAN cannot.
+      - "127.0.0.1:8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-cybergis}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-cybergis}
+      GEE_PROJECT_ID: ${GEE_PROJECT_ID:-}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:?set ALLOWED_HOSTS to your public hostname}
+      ENABLE_API_DOCS: ${ENABLE_API_DOCS:-false}
+      ENABLE_HSTS: ${ENABLE_HSTS:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+      init-db:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  postgres_data:

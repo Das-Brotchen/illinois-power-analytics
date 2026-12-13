@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CyberGIS Dashboard</title>
+  <script>
+    // Set the theme before first paint so there's no flash of the wrong theme.
+    (function () {
+      function getTimeBasedTheme() {
+        const now = new Date();
+        const hour = now.getHours();
+        // Dark theme from 6 PM (18:00) to 6 AM (6:00)
+        const isDayTime = hour >= 6 && hour < 18;
+        return isDayTime ? "light" : "dark";
+      }
+
+      function applyTheme() {
+        const isManual = localStorage.getItem("themeManual");
+        if (isManual === "true") {
+          // User manually chose, respect that choice
+          const theme = localStorage.getItem("theme") || "light";
+          document.documentElement.setAttribute("data-theme", theme);
+        } else {
+          // Auto-detect based on time
+          const theme = getTimeBasedTheme();
+          document.documentElement.setAttribute("data-theme", theme);
+          localStorage.setItem("theme", theme);
+          localStorage.setItem("themeManual", "false");
+        }
+      }
+
+      // Apply initial theme
+      applyTheme();
+
+      // Check every minute if theme should change (only if not manually set)
+      setInterval(() => {
+        if (localStorage.getItem("themeManual") !== "true") {
+          applyTheme();
+        }
+      }, 60000);
+    })();
+  </script>
+  <link
+    rel="icon"
+    href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%E2%9A%A1</text></svg>"
+  />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      --bg: #fff;
+      --text: #1d1d1f;
+      --text-muted: #515154;
+      --footer-muted: #86868b;
+      --card-bg: #f5f5f7;
+      --card-text: #515154;
+    }
+    :root[data-theme="dark"] {
+      --bg: #0b0c0f;
+      --text: #f5f5f7;
+      --text-muted: #c7c7cc;
+      --footer-muted: #86868b;
+      --card-bg: #1c1d20;
+      --card-text: #c7c7cc;
+    }
+    body {
+      margin: 0;
+      font-family: -apple-system, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    /* The hero stays dark in both themes on purpose — a fixed "product photo"
+       opener, like Apple's own hero banners, rather than something that flips. */
+    .hero {
+      min-height: 86vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 48px 24px;
+      background: radial-gradient(circle at 50% 0%, #1b2a41 0%, #090c12 70%);
+      color: #fff;
+    }
+    .hero .icon {
+      font-size: 52px;
+      margin-bottom: 8px;
+    }
+    .hero h1 {
+      font-size: clamp(40px, 7vw, 76px);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.05;
+      margin: 0 0 16px;
+    }
+    .hero p {
+      font-size: clamp(17px, 2.2vw, 22px);
+      color: #b5bac3;
+      max-width: 560px;
+      margin: 0 0 36px;
+      line-height: 1.5;
+    }
+    .cta-row {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .cta {
+      display: inline-block;
+      padding: 14px 30px;
+      border-radius: 999px;
+      font-size: 17px;
+      font-weight: 500;
+      text-decoration: none;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .cta:hover {
+      transform: translateY(-1px);
+      opacity: 0.9;
+    }
+    .cta.primary {
+      background: #2a78d6;
+      color: #fff;
+    }
+    .cta.secondary {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+
+    /* Theme toggle: a fixed pill that sits on top of both the dark hero
+       and the light/dark body below, so it's always legible. */
+    #themeToggle {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 10;
+      padding: 10px 16px;
+      border-radius: 999px;
+      border: none;
+      background: rgba(20, 22, 28, 0.55);
+      backdrop-filter: blur(6px);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    #themeToggle:hover {
+      background: rgba(20, 22, 28, 0.75);
+    }
+
+    .sidebar-toggle {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 200;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(20, 22, 28, 0.55);
+      backdrop-filter: blur(6px);
+      color: #fff;
+      font-size: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .sidebar-toggle:hover {
+      background: rgba(20, 22, 28, 0.75);
+    }
+    .sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 100vh;
+      width: 200px;
+      background: var(--card-bg);
+      border-right: 1px solid rgba(127, 127, 127, 0.25);
+      padding: 72px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transform: translateX(-100%);
+      transition: transform 0.2s ease;
+      z-index: 150;
+    }
+    .sidebar.open {
+      transform: translateX(0);
+    }
+    .sidebar-link {
+      padding: 10px 12px;
+      border-radius: 6px;
+      color: var(--card-text);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .sidebar-link:hover,
+    .sidebar-link.active {
+      background: var(--bg);
+      color: var(--text);
+    }
+    .sidebar-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.3);
+      z-index: 140;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .sidebar-overlay.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .features {
+      max-width: 1000px;
+      margin: 0 auto;
+      padding: 88px 24px;
+    }
+    .features h2 {
+      font-size: clamp(28px, 4vw, 40px);
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      text-align: center;
+      margin: 0 0 56px;
+      color: var(--text);
+    }
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+    @media (max-width: 760px) {
+      .card-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .card {
+      background: var(--card-bg);
+      border-radius: 20px;
+      padding: 32px 28px;
+      transition: background 0.2s ease;
+    }
+    .card .emoji {
+      font-size: 32px;
+      margin-bottom: 16px;
+    }
+    .card h3 {
+      font-size: 20px;
+      font-weight: 600;
+      margin: 0 0 10px;
+      color: var(--text);
+    }
+    .card p {
+      font-size: 15px;
+      line-height: 1.6;
+      color: var(--card-text);
+      margin: 0 0 20px;
+    }
+    .card a {
+      color: #2a78d6;
+      text-decoration: none;
+      font-weight: 500;
+      font-size: 15px;
+    }
+    .card a:hover {
+      text-decoration: underline;
+    }
+
+    footer {
+      text-align: center;
+      padding: 32px 24px 56px;
+      font-size: 14px;
+      color: var(--footer-muted);
+    }
+    footer a {
+      color: inherit;
+    }
+  </style>
+</head>
+<body>
+  <button id="themeToggle" aria-label="Toggle dark mode"><span id="themeModeIcon">🌙</span><span id="themeModeText">Dark</span></button>
+  <button id="sidebarToggle" class="sidebar-toggle" aria-label="Open navigation" aria-expanded="false">☰</button>
+  <div id="sidebarOverlay" class="sidebar-overlay"></div>
+  <nav id="sidebar" class="sidebar">
+    <a href="/" class="sidebar-link">Home</a>
+    <a href="/map" class="sidebar-link">Map</a>
+    <a href="/dashboard" class="sidebar-link">Stats</a>
+    <a href="/compare" class="sidebar-link">Compare</a>
+    <a href="/export" class="sidebar-link">Export</a>
+    <a href="/performance" class="sidebar-link">Performance</a>
+  </nav>
+
+  <section class="hero">
+    <div class="icon">⚡</div>
+    <h1>Illinois power,<br />plant by plant.</h1>
+    <p>
+      Every power plant in Illinois, mapped by fuel type and capacity —
+      with the CO₂ story that's usually hard to find.
+    </p>
+    <div class="cta-row">
+      <a class="cta primary" href="/map">View the map &rarr;</a>
+      <a class="cta secondary" href="/dashboard">View stats &rarr;</a>
+    </div>
+  </section>
+
+  <section class="features">
+    <h2>What's inside</h2>
+    <div class="card-grid">
+      <div class="card">
+        <div class="emoji">🗺️</div>
+        <h3>Interactive map</h3>
+        <p>
+          203 power plants across Illinois, color-coded by fuel group.
+          Filter by fuel type, minimum capacity, or search by name.
+        </p>
+        <a href="/map">Open the map &rarr;</a>
+      </div>
+      <div class="card">
+        <div class="emoji">📊</div>
+        <h3>Fuel mix &amp; emissions</h3>
+        <p>
+          Statewide totals for capacity and estimated CO₂ output, broken
+          down by fuel type — plus a lookup for any single plant.
+        </p>
+        <a href="/dashboard">Open stats &rarr;</a>
+      </div>
+      <div class="card">
+        <div class="emoji">🖥️</div>
+        <h3>Data center calculator</h3>
+        <p>
+          New data centers are a growing source of demand. Enter a
+          proposed size in MW to see its estimated yearly CO₂ and how
+          much forest it would take to offset.
+        </p>
+        <a href="/dashboard">Try the calculator &rarr;</a>
+      </div>
+      <div class="card">
+        <div class="emoji">🔍</div>
+        <h3>Compare scenarios</h3>
+        <p>
+          What if Illinois switched to all solar? All wind? See
+          side-by-side emissions comparisons between any two fuel mixes
+          to understand the climate impact of different energy futures.
+        </p>
+        <a href="/compare">Compare scenarios &rarr;</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Data from the
+    <a href="https://github.com/wri/global-power-plant-database" target="_blank" rel="noopener">
+      WRI Global Power Plant Database
+    </a>
+    (CC BY 4.0).
+  </footer>
+
+  <script>
+    const themeToggle = document.getElementById("themeToggle");
+
+    function updateToggleIcon() {
+      const theme = document.documentElement.getAttribute("data-theme");
+      const icon = document.getElementById("themeModeIcon");
+      const text = document.getElementById("themeModeText");
+      if (theme === "dark") {
+        icon.textContent = "☀️";
+        text.textContent = "Light";
+      } else {
+        icon.textContent = "🌙";
+        text.textContent = "Dark";
+      }
+    }
+
+    themeToggle.addEventListener("click", () => {
+      const current = document.documentElement.getAttribute("data-theme");
+      const next = current === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      localStorage.setItem("theme", next);
+      updateToggleIcon();
+    });
+
+    updateToggleIcon();
+
+    const sidebar = document.getElementById("sidebar");
+    const sidebarToggle = document.getElementById("sidebarToggle");
+    const sidebarOverlay = document.getElementById("sidebarOverlay");
+
+    function setSidebarOpen(open) {
+      sidebar.classList.toggle("open", open);
+      sidebarOverlay.classList.toggle("visible", open);
+      sidebarToggle.setAttribute("aria-expanded", String(open));
+    }
+
+    sidebarToggle.addEventListener("click", () => {
+      setSidebarOpen(!sidebar.classList.contains("open"));
+    });
+    sidebarOverlay.addEventListener("click", () => setSidebarOpen(false));
+
+    document.querySelectorAll(".sidebar-link").forEach((link) => {
+      if (link.getAttribute("href") === window.location.pathname) {
+        link.classList.add("active");
+      }
+    });
+  </script>
+</body>
+</html>

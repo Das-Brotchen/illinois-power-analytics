@@ -1,0 +1,9 @@
+tunnel: REPLACE_WITH_TUNNEL_UUID
+credentials-file: /home/REPLACE_WITH_USER/.cloudflared/REPLACE_WITH_TUNNEL_UUID.json
+
+ingress:
+  - hostname: dashboard.example.com
+    service: http://localhost:8000
+    originRequest:
+      connectTimeout: 10s
+  - service: http_status:404

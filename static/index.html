@@ -1,0 +1,1514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CyberGIS Dashboard</title>
+  <script>
+    (function () {
+      function getTimeBasedTheme() {
+        const now = new Date();
+        const hour = now.getHours();
+        // Dark theme from 6 PM (18:00) to 6 AM (6:00)
+        const isDayTime = hour >= 6 && hour < 18;
+        return isDayTime ? "light" : "dark";
+      }
+
+      function applyTheme() {
+        const isManual = localStorage.getItem("themeManual");
+        if (isManual === "true") {
+          // User manually chose, respect that choice
+          const theme = localStorage.getItem("theme") || "light";
+          document.documentElement.setAttribute("data-theme", theme);
+        } else {
+          // Auto-detect based on time
+          const theme = getTimeBasedTheme();
+          document.documentElement.setAttribute("data-theme", theme);
+          localStorage.setItem("theme", theme);
+          localStorage.setItem("themeManual", "false");
+        }
+      }
+
+      // Apply initial theme
+      applyTheme();
+
+      // Check every minute if theme should change (only if not manually set)
+      setInterval(() => {
+        if (localStorage.getItem("themeManual") !== "true") {
+          applyTheme();
+        }
+      }, 60000);
+    })();
+  </script>
+  <link
+    rel="icon"
+    href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%E2%9A%A1</text></svg>"
+  />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H"
+    crossorigin="anonymous"
+  />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet.markercluster@1.5.1/dist/MarkerCluster.css"
+    integrity="sha384-pmjIAcz2bAn0xukfxADbZIb3t8oRT9Sv0rvO+BR5Csr6Dhqq+nZs59P0pPKQJkEV"
+    crossorigin="anonymous"
+  />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet.markercluster@1.5.1/dist/MarkerCluster.Default.css"
+    integrity="sha384-wgw+aLYNQ7dlhK47ZPK7FRACiq7ROZwgFNg0m04avm4CaXS+Z9Y7nMu8yNjBKYC+"
+    crossorigin="anonymous"
+  />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap"
+  />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      --panel-bg: #fff;
+      --panel-text: #3c4043;
+      --panel-text-muted: #5f6368;
+      --panel-border: #dadce0;
+      --panel-hover: #f1f3f4;
+      --result-divider: #ebebeb;
+    }
+    :root[data-theme="dark"] {
+      --panel-bg: #2d2e30;
+      --panel-text: #e8eaed;
+      --panel-text-muted: #9aa0a6;
+      --panel-border: #4b4c4f;
+      --panel-hover: #3c4043;
+      --result-divider: #4b4c4f;
+    }
+    html, body, #map {
+      height: 100%;
+      margin: 0;
+      font-family: "Roboto", "Segoe UI", system-ui, sans-serif;
+    }
+
+    /* Shared "floating control" look used by every panel on top of the map,
+       modeled on Google Maps' rounded cards with a soft shadow. */
+    .floating-panel {
+      position: absolute;
+      z-index: 1000;
+      background: var(--panel-bg);
+      color: var(--panel-text);
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+    }
+
+    .search-panel {
+      top: 12px;
+      left: 60px;
+      width: 280px;
+      padding: 2px;
+      /* Higher than the other floating panels so its dropdown of search
+         results renders on top of them instead of underneath. */
+      z-index: 1001;
+    }
+    .search-row {
+      display: flex;
+      align-items: center;
+      padding: 10px 14px;
+    }
+    .search-row .icon {
+      color: var(--panel-text-muted);
+      margin-right: 10px;
+      font-size: 16px;
+    }
+    #searchBox {
+      border: none;
+      outline: none;
+      font-size: 15px;
+      width: 100%;
+      font-family: inherit;
+      background: transparent;
+      color: var(--panel-text);
+    }
+    #searchResult {
+      border-top: 1px solid var(--result-divider);
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    #searchResult div {
+      padding: 10px 14px;
+      font-size: 14px;
+      color: var(--panel-text);
+    }
+    #searchResult div:hover {
+      background: var(--panel-hover);
+    }
+
+    .filters-panel {
+      top: 66px;
+      left: 60px;
+      width: 280px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .quick-presets {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .preset-btn {
+      flex: 1;
+      min-width: 60px;
+      padding: 6px 8px;
+      font-size: 11px;
+      border-radius: 4px;
+      border: 1px solid var(--panel-border);
+      background: var(--panel-bg);
+      color: var(--panel-text);
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .preset-btn:hover {
+      background: var(--panel-hover);
+      border-color: #1a73e8;
+    }
+    .filter-row label {
+      display: block;
+      font-size: 13px;
+      color: var(--panel-text-muted);
+      margin-bottom: 6px;
+    }
+    #fuelFilter {
+      width: 100%;
+      padding: 7px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--panel-border);
+      font-size: 14px;
+      font-family: inherit;
+      background: var(--panel-bg);
+      color: var(--panel-text);
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #1a73e8;
+    }
+
+    .legend-panel {
+      bottom: 24px;
+      left: 12px;
+      padding: 12px 16px;
+      font-size: 13px;
+    }
+    .legend-row {
+      display: flex;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .legend-row:last-child {
+      margin-bottom: 0;
+    }
+    .legend-dot {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      margin-right: 8px;
+      flex-shrink: 0;
+    }
+    .gradient-bar {
+      height: 10px;
+      border-radius: 5px;
+      margin: 4px 0 2px;
+      background: linear-gradient(to right, #cde2fb, #184f95);
+    }
+    .gradient-labels {
+      display: flex;
+      justify-content: space-between;
+      color: var(--panel-text-muted);
+      font-size: 11px;
+    }
+
+    .generation-toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+    }
+    #generationYearRow {
+      display: none;
+    }
+    #generationYearRow label {
+      display: block;
+      font-size: 13px;
+      color: var(--panel-text-muted);
+      margin-bottom: 6px;
+    }
+
+    .nav-panel {
+      top: 12px;
+      right: 12px;
+      padding: 6px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    #sidebarToggle {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid var(--panel-border);
+      background: var(--panel-bg);
+      color: var(--panel-text);
+      font-size: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #themeToggle {
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--panel-border);
+      background: var(--panel-bg);
+      color: var(--panel-text);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    #themeToggle:hover,
+    #sidebarToggle:hover {
+      background: var(--panel-hover);
+    }
+
+    .sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 100vh;
+      width: 200px;
+      background: var(--panel-bg);
+      border-right: 1px solid var(--panel-border);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transform: translateX(-100%);
+      transition: transform 0.2s ease;
+      z-index: 2000;
+    }
+    .sidebar.open {
+      transform: translateX(0);
+    }
+    .sidebar-link {
+      padding: 10px 12px;
+      border-radius: 6px;
+      color: var(--panel-text-muted);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .sidebar-link:hover,
+    .sidebar-link.active {
+      background: var(--panel-hover);
+      color: var(--panel-text);
+    }
+    .sidebar-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.3);
+      z-index: 1900;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .sidebar-overlay.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    #loadingMessage {
+      position: absolute;
+      top: 64px;
+      right: 12px;
+      z-index: 1000;
+      background: var(--panel-bg);
+      color: var(--panel-text-muted);
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+      padding: 8px 14px;
+      font-size: 13px;
+    }
+
+    /* Mobile responsiveness: stack panels and ensure touch-friendly sizing */
+    @media (max-width: 480px) {
+      .search-panel {
+        left: 12px;
+        right: 12px;
+        width: auto;
+        max-width: calc(100vw - 24px);
+      }
+      .filters-panel {
+        left: 12px;
+        right: 12px;
+        width: auto;
+        max-width: calc(100vw - 24px);
+        top: auto;
+        bottom: 120px;
+      }
+      .legend-panel {
+        left: 12px;
+        right: 12px;
+        width: auto;
+        max-width: calc(100vw - 24px);
+      }
+      #searchResult {
+        max-height: 150px;
+      }
+      .nav-panel {
+        top: 12px;
+        right: 12px;
+        flex-direction: column;
+        gap: 8px;
+      }
+      #sidebarToggle,
+      #themeToggle {
+        min-width: 40px;
+        min-height: 40px;
+        padding: 8px;
+      }
+      input[type="range"] {
+        height: 24px;
+      }
+      select, input[type="text"] {
+        min-height: 40px;
+        font-size: 16px;
+      }
+      #searchResult div {
+        padding: 12px 14px;
+        font-size: 13px;
+      }
+    }
+
+    /* Dark mode overrides for Leaflet MarkerCluster */
+    :root[data-theme="dark"] .marker-cluster {
+      background-color: #2d3748;
+      border: 2px solid #4a5568;
+    }
+    :root[data-theme="dark"] .marker-cluster-small {
+      background-color: #2d3748;
+    }
+    :root[data-theme="dark"] .marker-cluster-medium {
+      background-color: #2d3748;
+    }
+    :root[data-theme="dark"] .marker-cluster-large {
+      background-color: #2d3748;
+    }
+    :root[data-theme="dark"] .marker-cluster span {
+      color: #e2e8f0;
+      font-weight: bold;
+    }
+    .owner-badge span {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
+      border: 2px solid #ffffff;
+      border-radius: 50%;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <div class="floating-panel search-panel">
+    <div class="search-row">
+      <span class="icon">🔍</span>
+      <input type="text" id="searchBox" placeholder="Search power plant name..." />
+    </div>
+    <div id="searchResult"></div>
+  </div>
+
+  <div class="floating-panel filters-panel">
+    <div class="filter-row" style="border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 12px;">
+      <label style="font-size: 12px; font-weight: 500; color: var(--panel-text-muted); display: block; margin-bottom: 8px;">Quick presets:</label>
+      <div class="quick-presets">
+        <button class="preset-btn" onclick="loadPreset('all')">All</button>
+        <button class="preset-btn" onclick="loadPreset('renewable')">Renewable</button>
+        <button class="preset-btn" onclick="loadPreset('fossil')">Fossil</button>
+        <button class="preset-btn" onclick="loadPreset('solar')">Solar only</button>
+        <button class="preset-btn" onclick="loadPreset('coal')">Coal only</button>
+        <button class="preset-btn" onclick="loadPreset('efficient')">Most efficient</button>
+      </div>
+    </div>
+    <div class="filter-row" style="border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 12px;">
+      <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+        <input type="checkbox" id="ownerClusteringToggle" style="width: 18px; height: 18px; cursor: pointer;" />
+        <span>Group by owner</span>
+      </label>
+      <p style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">One dot per owner; numbers show how many plants they have.</p>
+    </div>
+    <div id="selectionBar" class="filter-row" style="display: none;" role="status">
+      <span id="selectionText" style="font-size: 12px;"></span>
+      <button type="button" id="selectionClear" class="preset-btn">Clear</button>
+    </div>
+    <div class="filter-row">
+      <label for="fuelFilter">Fuel type</label>
+      <select id="fuelFilter">
+        <option value="all">All fuel types</option>
+        <option value="Gas">Gas</option>
+        <option value="Coal">Coal</option>
+        <option value="Solar">Solar</option>
+        <option value="Wind">Wind</option>
+        <option value="Hydro">Hydro</option>
+        <option value="Oil">Oil</option>
+        <option value="Nuclear">Nuclear</option>
+        <option value="Waste">Waste</option>
+        <option value="Storage">Storage</option>
+        <option value="Biomass">Biomass</option>
+        <option value="Cogeneration">Cogeneration</option>
+        <option value="Other">Other</option>
+      </select>
+    </div>
+    <div class="filter-row">
+      <label for="capacityFilter">Min capacity: <span id="capacityValue">0</span> MW</label>
+      <input type="range" id="capacityFilter" min="0" max="3340" step="10" value="0" />
+    </div>
+    <div class="filter-row">
+      <label for="radiusFilter">Search radius: <span id="radiusValue">50</span> km</label>
+      <input type="range" id="radiusFilter" min="10" max="200" step="10" value="50" />
+    </div>
+    <div class="filter-row">
+      <label for="co2IntensityFilter">Max CO₂ intensity: <span id="co2IntensityValue">1000</span> t/GWh</label>
+      <input type="range" id="co2IntensityFilter" min="0" max="1000" step="10" value="1000" />
+    </div>
+    <div class="filter-row">
+      <label for="efficiencyFilter">Min efficiency: <span id="efficiencyValue">0</span> GWh/MW</label>
+      <input type="range" id="efficiencyFilter" min="0" max="1" step="0.01" value="0" />
+    </div>
+    <div class="filter-row">
+      <label for="generationFilter">Min generation: <span id="generationValue">0</span> GWh</label>
+      <input type="range" id="generationFilter" min="0" max="50" step="0.5" value="0" />
+    </div>
+    <div class="filter-row">
+      <div class="generation-toggle-row">
+        <input type="checkbox" id="generationToggle" />
+        <label for="generationToggle" style="margin: 0;">Show generation by year</label>
+      </div>
+      <div id="generationYearRow">
+        <label for="yearSlider">Year: <span id="yearValue">2019</span></label>
+        <input type="range" id="yearSlider" min="2013" max="2019" step="0.1" value="2019" />
+      </div>
+    </div>
+    <div class="filter-row">
+      <div class="generation-toggle-row">
+        <input type="checkbox" id="showCountiesToggle" />
+        <label for="showCountiesToggle" style="margin: 0;">Show counties</label>
+      </div>
+    </div>
+    <div class="filter-row" id="countySelectRow" style="display: none;">
+      <label for="countySelect">Select county</label>
+      <select id="countySelect">
+        <option value="">-- Choose a county --</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="floating-panel legend-panel" id="fuelLegend">
+    <div class="legend-row"><span class="legend-dot" style="background: #eb6834;"></span>Fossil (gas, oil, coal, waste)</div>
+    <div class="legend-row"><span class="legend-dot" style="background: #1baf7a;"></span>Renewable (wind, solar, hydro, biomass)</div>
+    <div class="legend-row"><span class="legend-dot" style="background: #2a78d6;"></span>Other (nuclear, storage, etc.)</div>
+  </div>
+
+  <div class="floating-panel legend-panel" id="generationLegend" style="display: none;">
+    <div style="margin-bottom: 8px;">Generation that year (size &amp; color)</div>
+    <div class="gradient-bar"></div>
+    <div class="gradient-labels"><span>Lowest</span><span>Highest</span></div>
+    <div class="legend-row" style="margin-top: 8px;"><span class="legend-dot" style="background: #9aa0a6;"></span>No data that year</div>
+  </div>
+
+  <div class="floating-panel legend-panel" id="countyLegend" style="display: none;">
+    <div style="margin-bottom: 8px; font-weight: 500;">County CO₂ intensity</div>
+    <div class="gradient-bar" style="background: linear-gradient(to right, #cde2fb, #6da7ec, #2a78d6, #184f95, #0a2238);"></div>
+    <div class="gradient-labels"><span>&lt;100</span><span>100–200</span><span>200–400</span><span>400–800</span><span>&gt;800 t/MW</span></div>
+  </div>
+
+  <div class="floating-panel" id="countyStatsPanel" style="display: none; bottom: 12px; right: 12px; width: 280px; max-height: 300px; overflow-y: auto;">
+    <div id="countyStatsContent"></div>
+  </div>
+
+  <div id="scenarioOverlay" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 2500;"></div>
+  <div id="scenarioModal" class="floating-panel" style="display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 90%; max-width: 400px; z-index: 2501; max-height: 80vh; overflow-y: auto;">
+    <div style="padding: 20px;">
+      <h3 id="scenarioTitle" style="margin-top: 0; color: var(--text);"></h3>
+      <div id="scenarioContent" style="font-size: 14px; color: var(--text);"></div>
+      <button id="scenarioClose" style="margin-top: 16px; width: 100%;">Close</button>
+    </div>
+  </div>
+
+  <div id="compareOverlay" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 2500;"></div>
+  <div id="compareModal" class="floating-panel" style="display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 90%; max-width: 700px; z-index: 2501; max-height: 85vh; overflow-y: auto;">
+    <div style="padding: 20px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+        <h3 style="margin: 0; color: var(--text);">Compare Plants</h3>
+        <button id="compareClose" style="background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text-muted);">✕</button>
+      </div>
+      <div id="compareContent" style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; font-size: 13px;">
+      </div>
+      <button id="compareClear" style="margin-top: 16px; width: 100%; background: var(--panel-hover); color: var(--text); border: 1px solid var(--panel-border);">Clear comparison</button>
+    </div>
+  </div>
+
+  <div class="floating-panel nav-panel">
+    <button id="sidebarToggle" aria-label="Open navigation" aria-expanded="false">☰</button>
+    <button id="themeToggle" aria-label="Toggle dark mode"><span id="themeModeIcon">🌙</span><span id="themeModeText">Dark</span></button>
+  </div>
+
+  <div id="sidebarOverlay" class="sidebar-overlay"></div>
+  <nav id="sidebar" class="sidebar">
+    <a href="/" class="sidebar-link">Home</a>
+    <a href="/map" class="sidebar-link">Map</a>
+    <a href="/dashboard" class="sidebar-link">Stats</a>
+    <a href="/compare" class="sidebar-link">Compare</a>
+    <a href="/export" class="sidebar-link">Export</a>
+    <a href="/performance" class="sidebar-link">Performance</a>
+  </nav>
+
+  <div id="loadingMessage">Loading power plants…</div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.1/dist/leaflet.markercluster.js" integrity="sha384-igfk4XJcKLNfRGzaL2v86VwoqQIphVsZaSej3HEuZfa9Rg//NKnX8vi7nt16zMBm" crossorigin="anonymous"></script>
+  <script>
+    function escapeHtml(value) {
+      const element = document.createElement("div");
+      element.textContent = String(value ?? "");
+      return element.innerHTML;
+    }
+
+    const map = L.map("map").setView([40.0, -89.0], 7);
+
+    // Two basemaps (Esri's gray-canvas tiles — free, no API key needed) so
+    // the map itself goes dark too, not just the floating panels on top of
+    // it. Each theme is a base layer plus a labels layer on top of it.
+    const ESRI_ATTRIBUTION =
+      "Esri, HERE, Garmin, &copy; OpenStreetMap contributors, and the GIS community";
+    const lightTiles = L.layerGroup([
+      L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+        { attribution: ESRI_ATTRIBUTION }
+      ),
+      L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+      ),
+    ]);
+    const darkTiles = L.layerGroup([
+      L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+        { attribution: ESRI_ATTRIBUTION }
+      ),
+      L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+      ),
+    ]);
+
+    function tilesForTheme(theme) {
+      return theme === "dark" ? darkTiles : lightTiles;
+    }
+
+    tilesForTheme(document.documentElement.getAttribute("data-theme")).addTo(map);
+
+    const themeToggle = document.getElementById("themeToggle");
+
+    function updateToggleIcon() {
+      const theme = document.documentElement.getAttribute("data-theme");
+      const icon = document.getElementById("themeModeIcon");
+      const text = document.getElementById("themeModeText");
+      if (theme === "dark") {
+        icon.textContent = "☀️";
+        text.textContent = "Light";
+      } else {
+        icon.textContent = "🌙";
+        text.textContent = "Dark";
+      }
+    }
+
+    themeToggle.addEventListener("click", () => {
+      const current = document.documentElement.getAttribute("data-theme");
+      const next = current === "dark" ? "light" : "dark";
+
+      map.removeLayer(tilesForTheme(current));
+      tilesForTheme(next).addTo(map);
+
+      document.documentElement.setAttribute("data-theme", next);
+      localStorage.setItem("theme", next);
+      localStorage.setItem("themeManual", "true");
+      updateToggleIcon();
+    });
+
+    updateToggleIcon();
+
+    const sidebar = document.getElementById("sidebar");
+    const sidebarToggle = document.getElementById("sidebarToggle");
+    const sidebarOverlay = document.getElementById("sidebarOverlay");
+
+    function setSidebarOpen(open) {
+      sidebar.classList.toggle("open", open);
+      sidebarOverlay.classList.toggle("visible", open);
+      sidebarToggle.setAttribute("aria-expanded", String(open));
+    }
+
+    sidebarToggle.addEventListener("click", () => {
+      setSidebarOpen(!sidebar.classList.contains("open"));
+    });
+    sidebarOverlay.addEventListener("click", () => setSidebarOpen(false));
+
+    document.querySelectorAll(".sidebar-link").forEach((link) => {
+      if (link.getAttribute("href") === window.location.pathname) {
+        link.classList.add("active");
+      }
+    });
+
+    // 把細分的燃料類型歸成三大類，各自對應一個顏色。
+    const FOSSIL_FUELS = ["Gas", "Oil", "Coal", "Waste"];
+    const RENEWABLE_FUELS = ["Wind", "Solar", "Hydro", "Biomass"];
+
+    function colorForFuel(fuel) {
+      if (FOSSIL_FUELS.includes(fuel)) {
+        return "#eb6834";
+      }
+      if (RENEWABLE_FUELS.includes(fuel)) {
+        return "#1baf7a";
+      }
+      return "#2a78d6";
+    }
+
+    // markers 這個陣列用來記住「每個標記點」跟它的燃料類型、容量的對應關係，
+    // 這樣之後篩選的時候才知道該顯示還是隱藏哪一個標記。
+    const markers = [];
+    const clusterGroup = L.markerClusterGroup();
+    let searchCircle = null;
+    let searchCenter = null;
+    let nearbyIds = null; // Plant ids inside the search circle, or null for no radius search
+    let radiusRequest = 0; // Lets a slow, outdated response be ignored
+    let fuelGroup = null; // Fuels chosen by the Renewable/Fossil presets
+    let selectedOwner = null;
+    const ownerLayer = L.layerGroup();
+
+    function searchRadius() {
+      const radiusKm = Number(document.getElementById("radiusFilter").value);
+      const { lat, lng } = searchCenter;
+      const request = ++radiusRequest;
+
+      if (searchCircle) {
+        map.removeLayer(searchCircle);
+      }
+      searchCircle = L.circle(searchCenter, {
+        radius: radiusKm * 1000,
+        interactive: false,
+      }).addTo(map);
+
+      fetch(`/api/locations/nearby?lat=${lat}&lon=${lng}&radius_km=${radiusKm}`)
+        .then((response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return response.json();
+        })
+        .then((data) => {
+          if (request !== radiusRequest) return;
+          nearbyIds = new Set(data.map((plant) => plant.id));
+          applyFilters();
+        })
+        .catch(() => {
+          if (request !== radiusRequest) return;
+          clearRadiusSearch();
+          showSelection("Radius search failed. Click the map to try again.");
+        });
+    }
+
+    function clearRadiusSearch() {
+      radiusRequest++;
+      if (searchCircle) {
+        map.removeLayer(searchCircle);
+      }
+      searchCircle = null;
+      searchCenter = null;
+      nearbyIds = null;
+    }
+
+    map.on("click", function (e) {
+      searchCenter = e.latlng;
+      searchRadius();
+    });
+
+
+    // Scenario modeling: show impact of replacing a plant with solar
+    function showScenarioModal(plantData) {
+      const currentCo2 = plantData.estimated_co2_tonnes_per_year;
+      // Solar has 41 kg CO2eq/MWh lifecycle emissions (same as the app's emission factor).
+      const newCo2 = plantData.solar_co2_if_replaced_tonnes_per_year;
+      const savedCo2 = currentCo2 - newCo2;
+      const savedPercent = ((savedCo2 / currentCo2) * 100).toFixed(1);
+
+      const title = document.getElementById('scenarioTitle');
+      const content = document.getElementById('scenarioContent');
+
+      title.textContent = `Replace ${plantData.name}?`;
+      content.innerHTML = `
+        <div style="margin-bottom: 12px;">
+          <div style="font-weight: 500; margin-bottom: 4px;">Current (${escapeHtml(plantData.fuel)}):</div>
+          <div style="color: var(--text-muted);">~${Math.round(currentCo2).toLocaleString()} tonnes CO₂/yr</div>
+        </div>
+        <div style="margin-bottom: 12px;">
+          <div style="font-weight: 500; margin-bottom: 4px;">With Solar replacement:</div>
+          <div style="color: var(--text-muted);">~${Math.round(newCo2).toLocaleString()} tonnes CO₂/yr</div>
+        </div>
+        <div style="padding: 12px; background: var(--bg); border-radius: 4px; border-left: 3px solid var(--accent-green);">
+          <div style="font-weight: 500; color: var(--accent-green); margin-bottom: 4px;">CO₂ Savings:</div>
+          <div style="font-size: 18px; font-weight: 700; color: var(--accent-green);">~${Math.round(savedCo2).toLocaleString()} tonnes/yr</div>
+          <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">${savedPercent}% reduction</div>
+        </div>
+      `;
+
+      document.getElementById('scenarioOverlay').style.display = 'block';
+      document.getElementById('scenarioModal').style.display = 'block';
+    }
+
+    // Close scenario modal
+    document.getElementById('scenarioOverlay').addEventListener('click', function() {
+      document.getElementById('scenarioOverlay').style.display = 'none';
+      document.getElementById('scenarioModal').style.display = 'none';
+    });
+
+    document.getElementById('scenarioClose').addEventListener('click', function() {
+      document.getElementById('scenarioOverlay').style.display = 'none';
+      document.getElementById('scenarioModal').style.display = 'none';
+    });
+
+    // Plant comparison mode
+    let comparisonPlants = [];
+
+    function showComparisonModal() {
+      if (comparisonPlants.length !== 2) return;
+
+      const [plant1, plant2] = comparisonPlants;
+      const content = document.getElementById('compareContent');
+      content.innerHTML = '';
+
+      const metrics = [
+        { label: 'Capacity', key: 'capacity_mw', format: (v) => Math.round(v).toLocaleString() + ' MW' },
+        { label: 'Fuel type', key: 'primary_fuel', format: (v) => v },
+        { label: 'Owner', key: 'owner', format: (v) => v || 'Unknown' },
+        { label: 'Annual CO₂', key: 'estimated_co2_tonnes_per_year', format: (v) => Math.round(v).toLocaleString() + ' t' },
+        { label: 'Data source', key: 'data_source', format: (v) => v === 'measured' ? 'Measured 2019' : v === 'predicted' ? 'Predicted' : 'Estimated' },
+      ];
+
+      // Add efficiency/intensity if available
+      if (plant1.efficiency_gwh_per_mw !== null && plant2.efficiency_gwh_per_mw !== null) {
+        metrics.push({ label: 'Efficiency (GWh/MW)', key: 'efficiency_gwh_per_mw', format: (v) => v ? v.toFixed(3) : 'N/A' });
+        metrics.push({ label: 'CO₂ intensity (t/GWh)', key: 'co2_intensity_tonnes_per_gwh', format: (v) => v ? v.toFixed(1) : 'N/A' });
+      }
+
+      for (const metric of metrics) {
+        const col1 = document.createElement('div');
+        const col2 = document.createElement('div');
+
+        const label = document.createElement('div');
+        label.style.fontWeight = '500';
+        label.style.marginBottom = '4px';
+        label.style.color = 'var(--panel-text-muted)';
+        label.style.fontSize = '12px';
+        label.textContent = metric.label;
+
+        const val1 = document.createElement('div');
+        val1.style.fontWeight = '600';
+        val1.style.marginBottom = '12px';
+        val1.textContent = metric.format(plant1[metric.key]);
+
+        const val2 = document.createElement('div');
+        val2.style.fontWeight = '600';
+        val2.style.marginBottom = '12px';
+        val2.textContent = metric.format(plant2[metric.key]);
+
+        col1.appendChild(label);
+        col1.appendChild(val1);
+        col2.appendChild(label.cloneNode(true));
+        col2.appendChild(val2);
+
+        content.appendChild(col1);
+        content.appendChild(col2);
+      }
+
+      // Add difference calculation for CO₂
+      if (plant1.estimated_co2_tonnes_per_year && plant2.estimated_co2_tonnes_per_year) {
+        const diff = plant1.estimated_co2_tonnes_per_year - plant2.estimated_co2_tonnes_per_year;
+        const pct = (diff / Math.max(plant1.estimated_co2_tonnes_per_year, plant2.estimated_co2_tonnes_per_year)) * 100;
+        const diffLabel = document.createElement('div');
+        diffLabel.style.gridColumn = '1 / -1';
+        diffLabel.style.padding = '12px';
+        diffLabel.style.background = 'var(--panel-hover)';
+        diffLabel.style.borderRadius = '4px';
+        diffLabel.style.marginTop = '8px';
+        diffLabel.textContent = `${plant1.name} emits ${Math.abs(pct).toFixed(1)}% ${diff > 0 ? 'more' : 'less'} CO₂ than ${plant2.name}`;
+        content.appendChild(diffLabel);
+      }
+
+      // Add title showing both plant names
+      const title = document.querySelector('#compareModal h3');
+      title.textContent = `${plant1.name} vs ${plant2.name}`;
+
+      document.getElementById('compareOverlay').style.display = 'block';
+      document.getElementById('compareModal').style.display = 'block';
+    }
+
+    document.getElementById('compareOverlay').addEventListener('click', function() {
+      document.getElementById('compareOverlay').style.display = 'none';
+      document.getElementById('compareModal').style.display = 'none';
+    });
+
+    document.getElementById('compareClose').addEventListener('click', function() {
+      document.getElementById('compareOverlay').style.display = 'none';
+      document.getElementById('compareModal').style.display = 'none';
+    });
+
+    document.getElementById('compareClear').addEventListener('click', function() {
+      comparisonPlants = [];
+      // Reset marker styles
+      for (const item of markers) {
+        item.marker.setStyle({ opacity: 0.85, weight: 1 });
+      }
+      document.getElementById('compareOverlay').style.display = 'none';
+      document.getElementById('compareModal').style.display = 'none';
+    });
+
+    fetch("/api/locations")
+      .then((response) => response.json())
+      .then((locations) => {
+        document.getElementById("loadingMessage").style.display = "none";
+        for (const location of locations) {
+          const sourceLabel =
+            location.data_source === "measured"
+              ? "measured"
+              : location.data_source === "predicted"
+                ? "predicted"
+                : "est.";
+          let efficiencyLine = '';
+          let intensityLine = '';
+          if (location.efficiency_gwh_per_mw !== null) {
+            efficiencyLine = `<br>Efficiency: ${location.efficiency_gwh_per_mw.toFixed(2)} GWh/MW`;
+            intensityLine = `<br>CO₂ intensity: ${location.co2_intensity_tonnes_per_gwh.toFixed(2)} t/GWh`;
+          }
+          const ownerLine = location.owner ? `<br><small style="color: var(--text-muted);">Owner: ${escapeHtml(location.owner)}</small>` : '';
+          const popupText = `<strong>${escapeHtml(location.name)}</strong><br>${escapeHtml(location.primary_fuel)} &middot; ${location.capacity_mw} MW<br>~${Math.round(location.estimated_co2_tonnes_per_year).toLocaleString()} t CO₂/yr (${sourceLabel})${efficiencyLine}${intensityLine}${ownerLine}<br><a href="/plant/${location.id}" style="color: #3274d9; text-decoration: none; font-weight: 500;">View details →</a>`;
+          const marker = L.circleMarker([location.lat, location.lon], {
+            radius: 7,
+            weight: 1,
+            color: "#ffffff",
+            fillColor: colorForFuel(location.primary_fuel),
+            fillOpacity: 0.85,
+            bubblingMouseEvents: false, // A plant click must not start a radius search
+          })
+            .bindPopup(popupText);
+          clusterGroup.addLayer(marker);
+          const markerData = {
+            marker: marker,
+            fuel: location.primary_fuel,
+            capacity: location.capacity_mw,
+            name: location.name,
+            owner: location.owner,
+            generation_by_year: location.generation_by_year,
+            efficiency_gwh_per_mw: location.efficiency_gwh_per_mw,
+            co2_intensity_tonnes_per_gwh: location.co2_intensity_tonnes_per_gwh,
+            id: location.id,
+            estimated_co2_tonnes_per_year: location.estimated_co2_tonnes_per_year,
+            solar_co2_if_replaced_tonnes_per_year: location.solar_co2_if_replaced_tonnes_per_year,
+          };
+          markers.push(markerData);
+
+          // Add scenario modeling click handler
+          marker.on('click', function() {
+            showScenarioModal(markerData);
+          });
+        }
+        map.addLayer(clusterGroup);
+        setUpGenerationView();
+
+        applyFilters(); // Applies any filters restored from the URL
+      })
+      .catch((error) => {
+        document.getElementById("loadingMessage").textContent =
+          "Failed to load power plants. Please try refreshing the page.";
+      });
+
+    // 這個是「每年發電量動畫」功能：打開開關後，每個標記的大小跟顏色
+    // 會依照那一年的發電量 (generationByYear[year]) 改變，拖拉滑桿換年份。
+    // 顏色用的是連續的藍色漸層 (淺到深代表發電量從少到多)，這種漸層
+    // 因為只有一個色相、靠明暗分辨，所以色盲使用者也能分辨，不用另外檢查。
+    const GENERATION_RAMP = ["#cde2fb", "#6da7ec", "#2a78d6", "#184f95"];
+    const NO_DATA_COLOR = "#9aa0a6";
+    const MIN_RADIUS = 5;
+    const MAX_RADIUS = 20;
+    const DEFAULT_RADIUS = 7;
+
+    // 把 0~1 的數字對應到 GENERATION_RAMP 裡最接近的顏色，用內插
+    // (interpolate) 讓顏色平滑過渡，而不是只有 4 個跳躍的色塊。
+    function hexToRgb(hex) {
+      const n = parseInt(hex.slice(1), 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+    function rgbToHex([r, g, b]) {
+      return (
+        "#" +
+        [r, g, b].map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")
+      );
+    }
+    function generationColor(t) {
+      const scaled = t * (GENERATION_RAMP.length - 1);
+      const lowIndex = Math.floor(scaled);
+      const highIndex = Math.min(lowIndex + 1, GENERATION_RAMP.length - 1);
+      const localT = scaled - lowIndex;
+      const low = hexToRgb(GENERATION_RAMP[lowIndex]);
+      const high = hexToRgb(GENERATION_RAMP[highIndex]);
+      const mixed = low.map((channel, i) => channel + (high[i] - channel) * localT);
+      return rgbToHex(mixed);
+    }
+
+    // 每一年的最小值/最大值不一樣，所以每年都要重新算一次常態化的範圍，
+    // 用來把發電量轉成 0~1 之間的數字給 generationColor() 用。
+    let generationRanges = {};
+    function computeGenerationRanges() {
+      for (let year = 2013; year <= 2019; year++) {
+        const values = markers
+          .map((item) => item.generation_by_year[String(year)])
+          .filter((v) => v !== null && v !== undefined);
+        generationRanges[year] = { min: Math.min(...values), max: Math.max(...values) };
+      }
+    }
+
+    function lerp(a, b, frac) {
+      return a + (b - a) * frac;
+    }
+
+    // rawYear 現在可以是小數 (像 2016.4)，代表滑桿停在 2016 跟 2017 之間 40% 的地方。
+    // 把整數部分當作「前一年」，小數部分 (frac) 當作往下一年內插的比例，
+    // 這樣拖滑桿的時候數值是平滑變化，不是整年才跳一次。
+    function applyYearView(rawYear) {
+      const year0 = Math.floor(rawYear);
+      const year1 = Math.min(year0 + 1, 2019);
+      const frac = rawYear - year0;
+      const range0 = generationRanges[year0];
+      const range1 = generationRanges[year1];
+      const rangeMin = lerp(range0.min, range1.min, frac);
+      const rangeMax = lerp(range0.max, range1.max, frac);
+
+      for (const item of markers) {
+        const v0 = item.generation_by_year[String(year0)];
+        const v1 = item.generation_by_year[String(year1)];
+        let value;
+        if (v0 === null || v0 === undefined) {
+          value = v1;
+        } else if (v1 === null || v1 === undefined) {
+          value = v0;
+        } else {
+          value = lerp(v0, v1, frac);
+        }
+
+        if (value === null || value === undefined) {
+          item.marker.setStyle({ radius: MIN_RADIUS, fillColor: NO_DATA_COLOR });
+          continue;
+        }
+        const span = rangeMax - rangeMin;
+        // Interpolating between two years can land a value just outside that
+        // blended range, so clamp to keep the color ramp index valid.
+        const t = span === 0 ? 0 : Math.min(1, Math.max(0, (value - rangeMin) / span));
+        const radius = MIN_RADIUS + t * (MAX_RADIUS - MIN_RADIUS);
+        item.marker.setStyle({ radius: radius, fillColor: generationColor(t) });
+      }
+    }
+
+    function resetToFuelColors() {
+      for (const item of markers) {
+        item.marker.setStyle({ radius: DEFAULT_RADIUS, fillColor: colorForFuel(item.fuel) });
+      }
+    }
+
+    function setUpGenerationView() {
+      computeGenerationRanges();
+
+      const toggle = document.getElementById("generationToggle");
+      const yearRow = document.getElementById("generationYearRow");
+      const yearSlider = document.getElementById("yearSlider");
+      const yearValue = document.getElementById("yearValue");
+      const fuelLegend = document.getElementById("fuelLegend");
+      const generationLegend = document.getElementById("generationLegend");
+
+      // Illinois bounds for fitting when generation-year view is enabled
+      const ILLINOIS_BOUNDS = L.latLngBounds(
+        [37.0, -91.5],  // southwest corner
+        [42.5, -87.0]   // northeast corner
+      );
+      let savedMapView = { center: map.getCenter(), zoom: map.getZoom() };
+
+      toggle.addEventListener("change", function () {
+        if (toggle.checked) {
+          savedMapView = { center: map.getCenter(), zoom: map.getZoom() };
+          map.fitBounds(ILLINOIS_BOUNDS, { padding: [50, 50] });
+          yearRow.style.display = "block";
+          fuelLegend.style.display = "none";
+          generationLegend.style.display = "block";
+          applyYearView(Number(yearSlider.value));
+        } else {
+          map.setView(savedMapView.center, savedMapView.zoom);
+          yearRow.style.display = "none";
+          fuelLegend.style.display = "block";
+          generationLegend.style.display = "none";
+          resetToFuelColors();
+        }
+      });
+
+      yearSlider.addEventListener("input", function () {
+        yearValue.textContent = Number(yearSlider.value).toFixed(1);
+        applyYearView(Number(yearSlider.value));
+      });
+    }
+
+    // Counties layer setup: lazy-load GeoJSON only when first toggled on
+    let countiesLayer = null;
+    let countiesData = null;
+    let selectedCounty = null;
+    let countiesDataLoaded = false;
+
+    function getCountyColor(co2PerMw) {
+      if (co2PerMw < 100) return "#cde2fb";
+      if (co2PerMw < 200) return "#6da7ec";
+      if (co2PerMw < 400) return "#2a78d6";
+      if (co2PerMw < 800) return "#184f95";
+      return "#0a2238";
+    }
+
+    function formatCountyStats(feature) {
+      const props = feature.properties;
+      const html = `
+        <div style="font-weight: bold; margin-bottom: 8px;">${escapeHtml(props.name)} County</div>
+        <div style="font-size: 12px; margin-bottom: 6px;">
+          <div>Plants: ${props.plants}</div>
+          <div>Capacity: ${props.capacity_mw.toLocaleString()} MW</div>
+          <div>CO₂ / year: ${props.estimated_co2_tonnes_per_year.toLocaleString()} tonnes</div>
+          <div>CO₂ intensity: ${props.co2_per_mw.toFixed(2)} t/MW</div>
+        </div>
+      `;
+      return html;
+    }
+
+    function highlightCounty(feature) {
+      if (countiesLayer) {
+        countiesLayer.setStyle(function (f) {
+          return {
+            color: f.properties.geoid === feature.properties.geoid ? "#000" : "#666",
+            weight: f.properties.geoid === feature.properties.geoid ? 3 : 1,
+            fillOpacity: 0.6,
+          };
+        });
+      }
+      selectedCounty = feature.properties.geoid;
+      document.getElementById("countyStatsPanel").innerHTML = formatCountyStats(feature);
+      document.getElementById("countyStatsPanel").style.display = "block";
+    }
+
+    function resetCountyHighlight() {
+      if (countiesLayer) {
+        countiesLayer.setStyle({ color: "#666", weight: 1, fillOpacity: 0.6 });
+      }
+      selectedCounty = null;
+      document.getElementById("countyStatsPanel").style.display = "none";
+    }
+
+    function loadCountiesData() {
+      if (countiesDataLoaded) return; // Already loaded
+      countiesDataLoaded = true;
+
+      fetch("/api/counties/geojson")
+        .then((res) => res.json())
+        .then((data) => {
+          countiesData = data;
+          const countySelect = document.getElementById("countySelect");
+
+          const sortedFeatures = [...data.features].sort((a, b) =>
+            a.properties.name.localeCompare(b.properties.name)
+          );
+
+          for (const feature of sortedFeatures) {
+            const option = document.createElement("option");
+            option.value = feature.properties.geoid;
+            option.textContent = feature.properties.name;
+            countySelect.appendChild(option);
+          }
+
+          countiesLayer = L.geoJSON(data, {
+            style: (feature) => ({
+              color: "#666",
+              weight: 1,
+              fillColor: getCountyColor(feature.properties.co2_per_mw),
+              fillOpacity: 0.6,
+            }),
+            bubblingMouseEvents: false, // Selecting a county is not a radius search
+            onEachFeature: (feature, layer) => {
+              layer.on("click", () => highlightCounty(feature));
+            },
+          });
+
+          // If toggle is still checked after data loads, add to map
+          if (showCountiesToggle.checked && !map.hasLayer(countiesLayer)) {
+            countiesLayer.addTo(map);
+          }
+        })
+        .catch((error) => {
+          console.error("Failed to load counties:", error);
+          countiesDataLoaded = false; // Reset on error so user can retry
+        });
+    }
+
+    // Set up toggle and dropdown listeners (data loads on first toggle)
+    const showCountiesToggle = document.getElementById("showCountiesToggle");
+    const countySelectRow = document.getElementById("countySelectRow");
+    const countySelect = document.getElementById("countySelect");
+
+    showCountiesToggle.addEventListener("change", function () {
+      const countyLegend = document.getElementById("countyLegend");
+      if (this.checked) {
+        loadCountiesData();
+        if (countiesLayer) {
+          countiesLayer.addTo(map);
+        }
+        countySelectRow.style.display = "block";
+        countyLegend.style.display = "block";
+      } else {
+        if (countiesLayer) {
+          map.removeLayer(countiesLayer);
+        }
+        countySelectRow.style.display = "none";
+        countyLegend.style.display = "none";
+        resetCountyHighlight();
+      }
+    });
+
+    countySelect.addEventListener("change", function () {
+      if (this.value && countiesData) {
+        const feature = countiesData.features.find((f) => f.properties.geoid === this.value);
+        if (feature) {
+          highlightCounty(feature);
+          const bounds = L.geoJSON(feature).getBounds();
+          map.fitBounds(bounds, { padding: [50, 50] });
+        }
+      } else {
+        resetCountyHighlight();
+      }
+    });
+
+    function showSelection(message) {
+      document.getElementById("selectionBar").style.display = message ? "block" : "none";
+      document.getElementById("selectionText").textContent = message;
+    }
+
+    function describeSelection(shownCount) {
+      const parts = [];
+      if (selectedOwner !== null) parts.push(`Owner: ${selectedOwner}`);
+      if (nearbyIds !== null) parts.push("Inside the search circle");
+      return parts.length ? `${parts.join(" · ")} (${shownCount} shown)` : "";
+    }
+
+    // 共用的篩選邏輯：所有條件 (下拉選單、滑桿、預設、半徑、業主) 一起決定顯示哪些電廠
+    function applyFilters() {
+      const selectedFuel = document.getElementById("fuelFilter").value;
+      const minCapacity = Number(document.getElementById("capacityFilter").value);
+      const maxCo2Intensity = Number(document.getElementById("co2IntensityFilter").value);
+      const minEfficiency = Number(document.getElementById("efficiencyFilter").value);
+      const minGeneration = Number(document.getElementById("generationFilter").value);
+      const shown = [];
+
+      for (const item of markers) {
+        const matchesFuel =
+          (selectedFuel === "all" || item.fuel === selectedFuel) &&
+          (fuelGroup === null || fuelGroup.includes(item.fuel));
+        const matchesCapacity = item.capacity >= minCapacity;
+
+        // For efficiency and CO2 intensity, only check if data is available
+        const matchesCo2Intensity = item.co2_intensity_tonnes_per_gwh === null || item.co2_intensity_tonnes_per_gwh <= maxCo2Intensity;
+        const matchesEfficiency = item.efficiency_gwh_per_mw === null || item.efficiency_gwh_per_mw >= minEfficiency;
+
+        // Only filter when the slider is raised: some plants (batteries) have
+        // negative or missing 2019 generation and must stay visible at 0.
+        const generation2019 = item.generation_by_year["2019"] ?? 0;
+        const matchesGeneration = minGeneration === 0 || generation2019 >= minGeneration;
+
+        const matchesRadius = nearbyIds === null || nearbyIds.has(item.id);
+        const matchesOwner = selectedOwner === null || item.owner === selectedOwner;
+
+        if (matchesFuel && matchesCapacity && matchesCo2Intensity && matchesEfficiency && matchesGeneration && matchesRadius && matchesOwner) {
+          shown.push(item);
+          if (!clusterGroup.hasLayer(item.marker)) {
+            clusterGroup.addLayer(item.marker);
+          }
+        } else {
+          clusterGroup.removeLayer(item.marker);
+        }
+      }
+      clusterGroup.refreshClusters();
+      drawGrouping(shown);
+      showSelection(describeSelection(shown.length));
+    }
+
+    // Shows either the geographic clusters or one marker per owner.
+    function drawGrouping(shown) {
+      ownerLayer.clearLayers();
+      if (!document.getElementById("ownerClusteringToggle").checked) {
+        map.removeLayer(ownerLayer);
+        map.addLayer(clusterGroup);
+        return;
+      }
+      map.removeLayer(clusterGroup);
+      map.addLayer(ownerLayer);
+
+      const plantsByOwner = new Map();
+      for (const item of shown) {
+        if (!item.owner) {
+          // Unknown owners are unrelated to each other, so they are not merged.
+          L.circleMarker(item.marker.getLatLng(), {
+            radius: 4,
+            weight: 1,
+            color: "#ffffff",
+            fillColor: NO_DATA_COLOR,
+            fillOpacity: 0.85,
+            bubblingMouseEvents: false,
+          })
+            .bindPopup(`${escapeHtml(item.name)}<br>Owner unknown`)
+            .addTo(ownerLayer);
+          continue;
+        }
+        if (!plantsByOwner.has(item.owner)) plantsByOwner.set(item.owner, []);
+        plantsByOwner.get(item.owner).push(item);
+      }
+      for (const [owner, plants] of plantsByOwner) {
+        ownerMarker(owner, plants).addTo(ownerLayer);
+      }
+    }
+
+    // A badge at the middle of an owner's plants, numbered with how many there are.
+    function ownerMarker(owner, plants) {
+      const bounds = L.latLngBounds(plants.map((plant) => plant.marker.getLatLng()));
+      const totalCapacity = plants.reduce((sum, p) => sum + p.capacity, 0);
+      const totalCo2 = plants.reduce((sum, p) => sum + p.estimated_co2_tonnes_per_year, 0);
+      const fuelCounts = {};
+      for (const plant of plants) {
+        fuelCounts[plant.fuel] = (fuelCounts[plant.fuel] || 0) + 1;
+      }
+      const mainFuel = Object.entries(fuelCounts).sort((a, b) => b[1] - a[1])[0][0];
+      const size = plants.length > 1 ? 30 : 16;
+
+      const popup = document.createElement("div");
+      popup.innerHTML = `<strong>${escapeHtml(owner)}</strong><br>
+        ${plants.length} plant${plants.length !== 1 ? "s" : ""}<br>
+        Main fuel: ${escapeHtml(mainFuel)}<br>
+        Capacity: ${Math.round(totalCapacity).toLocaleString()} MW<br>
+        CO₂/year: ${Math.round(totalCo2).toLocaleString()} t<br>`;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Show these plants";
+      button.addEventListener("click", () => {
+        selectedOwner = owner;
+        document.getElementById("ownerClusteringToggle").checked = false;
+        map.closePopup();
+        applyFilters();
+        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 11 });
+      });
+      popup.appendChild(button);
+
+      return L.marker(bounds.getCenter(), {
+        icon: L.divIcon({
+          className: "owner-badge",
+          html: `<span style="background: ${colorForFuel(mainFuel)}">${plants.length > 1 ? plants.length : ""}</span>`,
+          iconSize: [size, size],
+        }),
+        title: owner,
+        zIndexOffset: plants.length * 100,
+      }).bindPopup(popup);
+    }
+
+    document.getElementById("ownerClusteringToggle").addEventListener("change", function () {
+      const yearToggle = document.getElementById("generationToggle");
+      if (this.checked && yearToggle.checked) {
+        yearToggle.click(); // The year view styles individual plants, so turn it off
+      }
+      applyFilters();
+    });
+
+    document.getElementById("generationToggle").addEventListener("change", function () {
+      const ownerToggle = document.getElementById("ownerClusteringToggle");
+      if (this.checked && ownerToggle.checked) {
+        ownerToggle.checked = false;
+        applyFilters();
+      }
+    });
+
+    document.getElementById("selectionClear").addEventListener("click", function () {
+      clearRadiusSearch();
+      selectedOwner = null;
+      applyFilters();
+    });
+
+    document.getElementById("fuelFilter").addEventListener("change", function () {
+      fuelGroup = null;
+      applyFilters();
+    });
+
+    document.getElementById("capacityFilter").addEventListener("input", function () {
+      document.getElementById("capacityValue").textContent = this.value;
+      applyFilters();
+    });
+
+    document.getElementById("co2IntensityFilter").addEventListener("input", function () {
+      document.getElementById("co2IntensityValue").textContent = this.value;
+      applyFilters();
+    });
+
+    document.getElementById("efficiencyFilter").addEventListener("input", function () {
+      document.getElementById("efficiencyValue").textContent = this.value.substring(0, 4);
+      applyFilters();
+    });
+
+    document.getElementById("generationFilter").addEventListener("input", function () {
+      document.getElementById("generationValue").textContent = this.value;
+      applyFilters();
+    });
+    document.getElementById("radiusFilter").addEventListener("input", function () {
+      document.getElementById("radiusValue").textContent = this.value;
+      if (searchCenter) searchRadius();
+    });
+    document.getElementById("searchBox").addEventListener("input", function() {
+      const typed = this.value.toLowerCase();
+      const matches = markers.filter((item) => item.name.toLowerCase().includes(typed));
+      const resultContainer = document.getElementById("searchResult");
+      resultContainer.innerHTML = "";
+      for (const item of matches) {
+        const resultItem = document.createElement("div");
+        resultItem.textContent = item.name;
+        resultItem.style.cursor = "pointer";
+        resultItem.addEventListener("click", function() {
+          showPlant(item);
+          resultContainer.innerHTML="";
+        });
+        resultContainer.appendChild(resultItem);
+      }
+    });
+
+    // The popup is placed at the plant's position rather than bound to its dot,
+    // so it opens even when the dot is inside a cluster or filtered out.
+    function showPlant(item) {
+      map.setView(item.marker.getLatLng(), 12, { animate: false });
+      L.popup()
+        .setLatLng(item.marker.getLatLng())
+        .setContent(item.marker.getPopup().getContent())
+        .openOn(map);
+    }
+
+    // Quick presets
+    function loadPreset(preset) {
+      const presets = {
+        all: { fuel: "all", capacity: "0", co2: "1000", efficiency: "0", generation: "0" },
+        renewable: { fuel: "all", capacity: "0", co2: "1000", efficiency: "0", generation: "0" },
+        fossil: { fuel: "all", capacity: "0", co2: "1000", efficiency: "0", generation: "0" },
+        solar: { fuel: "Solar", capacity: "0", co2: "1000", efficiency: "0", generation: "0" },
+        coal: { fuel: "Coal", capacity: "0", co2: "1000", efficiency: "0", generation: "0" },
+        efficient: { fuel: "all", capacity: "0", co2: "1000", efficiency: "0.5", generation: "0" },
+      };
+
+      const config = presets[preset];
+      if (!config) return;
+
+      // "Renewable" and "Fossil" are groups of fuels, not one dropdown value
+      const fuelGroups = {
+        renewable: ["Wind", "Solar", "Hydro", "Biomass"],
+        fossil: ["Gas", "Oil", "Coal", "Waste"],
+      };
+      fuelGroup = fuelGroups[preset] ?? null;
+      if (preset === "all") {
+        clearRadiusSearch();
+        selectedOwner = null;
+      }
+
+      // Apply standard presets via the UI
+      document.getElementById("fuelFilter").value = config.fuel;
+      document.getElementById("capacityFilter").value = config.capacity;
+      document.getElementById("co2IntensityFilter").value = config.co2;
+      document.getElementById("efficiencyFilter").value = config.efficiency;
+      document.getElementById("generationFilter").value = config.generation;
+
+      // Update display values
+      document.getElementById("capacityValue").textContent = config.capacity;
+      document.getElementById("co2IntensityValue").textContent = config.co2;
+      document.getElementById("efficiencyValue").textContent = config.efficiency.substring(0, 4);
+      document.getElementById("generationValue").textContent = config.generation;
+
+      applyFilters();
+      saveFilterState();
+    }
+
+    // Save/load filter state from URL
+    function saveFilterState() {
+      const params = new URLSearchParams();
+      params.set("fuel", document.getElementById("fuelFilter").value);
+      params.set("capacity", document.getElementById("capacityFilter").value);
+      params.set("co2", document.getElementById("co2IntensityFilter").value);
+      params.set("efficiency", document.getElementById("efficiencyFilter").value);
+      params.set("generation", document.getElementById("generationFilter").value);
+      window.history.replaceState({}, "", "?" + params.toString());
+    }
+
+    function loadFilterState() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has("fuel")) {
+        document.getElementById("fuelFilter").value = params.get("fuel");
+      }
+      if (params.has("capacity")) {
+        document.getElementById("capacityFilter").value = params.get("capacity");
+        document.getElementById("capacityValue").textContent = params.get("capacity");
+      }
+      if (params.has("co2")) {
+        document.getElementById("co2IntensityFilter").value = params.get("co2");
+        document.getElementById("co2IntensityValue").textContent = params.get("co2");
+      }
+      if (params.has("efficiency")) {
+        document.getElementById("efficiencyFilter").value = params.get("efficiency");
+        document.getElementById("efficiencyValue").textContent = params.get("efficiency").substring(0, 4);
+      }
+      if (params.has("generation")) {
+        document.getElementById("generationFilter").value = params.get("generation");
+        document.getElementById("generationValue").textContent = params.get("generation");
+      }
+    }
+
+    // Load state from URL on page load
+    loadFilterState();
+
+    // Save state whenever a filter changes
+    document.getElementById("fuelFilter").addEventListener("change", saveFilterState);
+    document.getElementById("capacityFilter").addEventListener("input", saveFilterState);
+    document.getElementById("co2IntensityFilter").addEventListener("input", saveFilterState);
+    document.getElementById("efficiencyFilter").addEventListener("input", saveFilterState);
+    document.getElementById("generationFilter").addEventListener("input", saveFilterState);
+
+  </script>
+</body>
+</html>

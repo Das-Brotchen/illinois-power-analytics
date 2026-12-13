@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CyberGIS Dashboard — Export Data</title>
+  <link
+    rel="icon"
+    href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%E2%9A%A1</text></svg>"
+  />
+  <script>
+    (function () {
+      const stored = localStorage.getItem("theme");
+      const theme =
+        stored || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@500;700&display=swap"
+  />
+  <style>
+    :root {
+      --bg: #f4f5f5;
+      --panel-bg: #ffffff;
+      --border: #d9dadb;
+      --text: #171819;
+      --text-muted: #6c7980;
+      --accent-blue: #3274d9;
+      --accent-green: #73bf69;
+    }
+    :root[data-theme="dark"] {
+      --bg: #111217;
+      --panel-bg: #181b1f;
+      --border: #2c3235;
+      --text: #d8d9da;
+      --text-muted: #8e8e8e;
+      --accent-blue: #3274d9;
+      --accent-green: #73bf69;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 0;
+    }
+    .header {
+      background-color: var(--panel-bg);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+    }
+    .nav {
+      display: flex;
+      gap: 16px;
+    }
+    .nav a {
+      text-decoration: none;
+      color: var(--accent-blue);
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .nav a:hover {
+      opacity: 0.8;
+    }
+    .theme-toggle {
+      background-color: var(--panel-bg);
+      border: 1px solid var(--border);
+      padding: 8px 16px;
+      border-radius: 20px;
+      cursor: pointer;
+      color: var(--text);
+      font-weight: 500;
+      font-size: 14px;
+    }
+    .theme-toggle:hover {
+      opacity: 0.8;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    .section {
+      background-color: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .section h2 {
+      margin: 0 0 16px;
+      font-size: 18px;
+      font-weight: 600;
+    }
+    .form-group {
+      margin-bottom: 20px;
+    }
+    .form-label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 10px;
+      font-size: 14px;
+    }
+    .radio-group,
+    .checkbox-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .radio-item,
+    .checkbox-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .radio-item input[type="radio"],
+    .checkbox-item input[type="checkbox"] {
+      cursor: pointer;
+      width: 18px;
+      height: 18px;
+    }
+    .radio-item label,
+    .checkbox-item label {
+      cursor: pointer;
+      font-size: 14px;
+      flex: 1;
+    }
+    .field-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    .download-button {
+      background-color: var(--accent-green);
+      color: white;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 6px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 20px;
+    }
+    .download-button:hover {
+      opacity: 0.9;
+    }
+    .download-button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .info {
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 16px;
+    }
+    @media (max-width: 640px) {
+      .field-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>📥 Export Data</h1>
+    <div style="display: flex; gap: 16px; align-items: center;">
+      <div class="nav">
+        <a href="/">Home</a>
+        <a href="/map">Map</a>
+        <a href="/dashboard">Dashboard</a>
+        <a href="/compare">Compare</a>
+        <a href="/export">Export</a>
+      </div>
+      <button class="theme-toggle" id="themeToggle"></button>
+    </div>
+  </div>
+
+  <div class="container">
+    <form id="exportForm">
+      <!-- Format Section -->
+      <div class="section">
+        <h2>1. Choose Format</h2>
+        <div class="form-group">
+          <div class="radio-group">
+            <div class="radio-item">
+              <input type="radio" id="format-csv" name="format" value="csv" checked />
+              <label for="format-csv"><strong>CSV</strong> — Spreadsheet format (Excel, Google Sheets)</label>
+            </div>
+            <div class="radio-item">
+              <input type="radio" id="format-geojson" name="format" value="geojson" />
+              <label for="format-geojson"><strong>GeoJSON</strong> — Geographic format (maps, GIS tools)</label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scope Section -->
+      <div class="section">
+        <h2>2. Choose Scope</h2>
+        <div class="form-group">
+          <div class="radio-group">
+            <div class="radio-item">
+              <input type="radio" id="scope-all" name="scope" value="all" checked />
+              <label for="scope-all">All plants (203 total)</label>
+            </div>
+            <div class="radio-item">
+              <input type="radio" id="scope-fuel" name="scope" value="fuel" />
+              <label for="scope-fuel">Filter by fuel type:</label>
+            </div>
+          </div>
+          <div id="fuelOptions" style="margin-left: 28px; margin-top: 10px; display: none;">
+            <select id="fuelSelect" style="padding: 8px; border: 1px solid var(--border); border-radius: 4px; background-color: var(--panel-bg); color: var(--text);">
+              <option value="">-- Select fuel type --</option>
+              <option value="Coal">Coal</option>
+              <option value="Gas">Natural Gas</option>
+              <option value="Wind">Wind</option>
+              <option value="Solar">Solar</option>
+              <option value="Nuclear">Nuclear</option>
+              <option value="Hydro">Hydro</option>
+              <option value="Biomass">Biomass</option>
+              <option value="Oil">Oil</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Fields Section -->
+      <div class="section">
+        <h2>3. Choose Fields</h2>
+        <div class="form-group">
+          <div class="checkbox-group">
+            <div class="checkbox-item">
+              <input type="checkbox" id="field-id" data-field="id" checked />
+              <label for="field-id">Plant ID</label>
+            </div>
+            <div class="checkbox-item">
+              <input type="checkbox" id="field-name" data-field="name" checked />
+              <label for="field-name">Plant Name</label>
+            </div>
+            <div class="checkbox-item">
+              <input type="checkbox" id="field-fuel" data-field="primary_fuel" checked />
+              <label for="field-fuel">Fuel Type</label>
+            </div>
+            <div class="checkbox-item">
+              <input type="checkbox" id="field-capacity" data-field="capacity_mw" checked />
+              <label for="field-capacity">Capacity (MW)</label>
+            </div>
+            <div class="checkbox-item">
+              <input type="checkbox" id="field-lat" data-field="lat" checked />
+              <label for="field-lat">Latitude</label>
+            </div>
+            <div class="checkbox-item">
+              <input type="checkbox" id="field-lon" data-field="lon" checked />
+              <label for="field-lon">Longitude</label>
+            </div>
+            <div class="checkbox-item">
+              <input type="checkbox" id="field-gen2013" data-field="generation_2013" />
+              <label for="field-gen2013">Generation 2013 (GWh)</label>
+            </div>
+            <div class="checkbox-item">
+              <input type="checkbox" id="field-gen2014" data-field="generation_2014" />
+              <label for="field-gen2014">Generation 2014 (GWh)</label>
+            </div>
+            <div class="checkbox-item">
+              <input type="checkbox" id="field-gen2015" data-field="generation_2015" />
+              <label for="field-gen2015">Generation 2015 (GWh)</label>
+            </div>
+            <div class="checkbox-item">
+              <input type="checkbox" id="field-gen2016" data-field="generation_2016" />
+              <label for="field-gen2016">Generation 2016 (GWh)</label>
+            </div>
+            <div class="checkbox-item">
+              <input type="checkbox" id="field-gen2017" data-field="generation_2017" />
+              <label for="field-gen2017">Generation 2017 (GWh)</label>
+            </div>
+            <div class="checkbox-item">
+              <input type="checkbox" id="field-gen2018" data-field="generation_2018" />
+              <label for="field-gen2018">Generation 2018 (GWh)</label>
+            </div>
+            <div class="checkbox-item">
+              <input type="checkbox" id="field-gen2019" data-field="generation_2019" checked />
+              <label for="field-gen2019">Generation 2019 (GWh)</label>
+            </div>
+          </div>
+          <div class="info">
+            Select at least one field to include in the export.
+          </div>
+        </div>
+      </div>
+
+      <!-- Download Button -->
+      <button type="button" class="download-button" id="downloadBtn">📥 Download File</button>
+    </form>
+  </div>
+
+  <script>
+    function updateThemeButton() {
+      const theme = document.documentElement.getAttribute("data-theme");
+      const button = document.getElementById("themeToggle");
+      button.textContent = theme === "dark" ? "☀️ Light" : "🌙 Dark";
+    }
+
+    document.getElementById("themeToggle").addEventListener("click", function () {
+      const current = document.documentElement.getAttribute("data-theme");
+      const next = current === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      localStorage.setItem("theme", next);
+      updateThemeButton();
+    });
+
+    // Show/hide fuel selector based on scope
+    document.querySelectorAll("input[name='scope']").forEach((radio) => {
+      radio.addEventListener("change", () => {
+        const fuelOptions = document.getElementById("fuelOptions");
+        if (document.getElementById("scope-fuel").checked) {
+          fuelOptions.style.display = "block";
+        } else {
+          fuelOptions.style.display = "none";
+        }
+      });
+    });
+
+    // Download button
+    document.getElementById("downloadBtn").addEventListener("click", () => {
+      const format = document.querySelector("input[name='format']:checked").value;
+      const scope = document.querySelector("input[name='scope']:checked").value;
+      const fuel = scope === "fuel" ? document.getElementById("fuelSelect").value : null;
+
+      const selectedFields = Array.from(document.querySelectorAll(".checkbox-item input:checked"))
+        .map((cb) => cb.dataset.field)
+        .join(",");
+
+      if (!selectedFields) {
+        alert("Please select at least one field to export.");
+        return;
+      }
+
+      if (scope === "fuel" && !fuel) {
+        alert("Please select a fuel type.");
+        return;
+      }
+
+      let url = `/api/export?format=${format}&fields=${selectedFields}`;
+      if (fuel) {
+        url += `&fuel=${fuel}`;
+      }
+
+      fetch(url)
+        .then((response) => response.json())
+        .then((data) => {
+          const blob = new Blob([data.content], {
+            type: format === "csv" ? "text/csv" : "application/json",
+          });
+          const link = document.createElement("a");
+          link.href = URL.createObjectURL(blob);
+          link.download = data.filename;
+          link.click();
+        })
+        .catch((error) => {
+          alert("Error exporting data: " + error.message);
+        });
+    });
+
+    updateThemeButton();
+  </script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+__pycache__
+.pytest_cache
+.git
+.gitignore
+.env
+.env.backup.*
+.env.local
+.env.*.local
+pgdata
+.venv
+*.pyc
+.DS_Store
+ai-logs
+.claude
+dist
+deploy/config.yml
+cloudflared*.json

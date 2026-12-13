@@ -1,0 +1,1422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CyberGIS Dashboard — Stats</title>
+  <link
+    rel="icon"
+    href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%E2%9A%A1</text></svg>"
+  />
+  <script>
+    (function () {
+      function getTimeBasedTheme() {
+        const now = new Date();
+        const hour = now.getHours();
+        // Dark theme from 6 PM (18:00) to 6 AM (6:00)
+        const isDayTime = hour >= 6 && hour < 18;
+        return isDayTime ? "light" : "dark";
+      }
+
+      function applyTheme() {
+        const isManual = localStorage.getItem("themeManual");
+        if (isManual === "true") {
+          // User manually chose, respect that choice
+          const theme = localStorage.getItem("theme") || "light";
+          document.documentElement.setAttribute("data-theme", theme);
+        } else {
+          // Auto-detect based on time
+          const theme = getTimeBasedTheme();
+          document.documentElement.setAttribute("data-theme", theme);
+          localStorage.setItem("theme", theme);
+          localStorage.setItem("themeManual", "false");
+        }
+      }
+
+      // Apply initial theme
+      applyTheme();
+
+      // Check every minute if theme should change (only if not manually set)
+      setInterval(() => {
+        if (localStorage.getItem("themeManual") !== "true") {
+          applyTheme();
+        }
+      }, 60000);
+    })();
+  </script>
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@500;700&display=swap"
+  />
+  <style>
+    :root {
+      --bg: #f4f5f5;
+      --panel-bg: #ffffff;
+      --border: #d9dadb;
+      --text: #171819;
+      --text-muted: #6c7980;
+      --accent-orange: #ff780a;
+      --accent-blue: #3274d9;
+      --accent-green: #73bf69;
+      --accent-red: #f2495c;
+    }
+    :root[data-theme="dark"] {
+      --bg: #111217;
+      --panel-bg: #181b1f;
+      --border: #2c3235;
+      --text: #d8d9da;
+      --text-muted: #8e8e8e;
+      --accent-orange: #ff780a;
+      --accent-blue: #3274d9;
+      --accent-green: #73bf69;
+      --accent-red: #f2495c;
+      --track-bg: #e3e4e5;
+    }
+    :root[data-theme="dark"] {
+      --track-bg: #0e0f13;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: "Roboto", system-ui, sans-serif;
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 64px 24px 48px;
+      background: var(--bg);
+      color: var(--text);
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+    #themeToggle {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 200;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel-bg);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    #themeToggle:hover {
+      border-color: var(--accent-blue);
+    }
+    .sidebar-toggle {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 200;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--panel-bg);
+      color: var(--text);
+      font-size: 16px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .sidebar-toggle:hover {
+      border-color: var(--accent-blue);
+    }
+    .sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 100vh;
+      width: 200px;
+      background: var(--panel-bg);
+      border-right: 1px solid var(--border);
+      padding: 72px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transform: translateX(-100%);
+      transition: transform 0.2s ease;
+      z-index: 150;
+    }
+    .sidebar.open {
+      transform: translateX(0);
+    }
+    .sidebar-link {
+      padding: 10px 12px;
+      border-radius: 6px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .sidebar-link:hover,
+    .sidebar-link.active {
+      background: var(--bg);
+      color: var(--text);
+    }
+    .sidebar-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.3);
+      z-index: 140;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .sidebar-overlay.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    h1 {
+      font-size: 20px;
+      font-weight: 500;
+      margin: 0 0 20px;
+      color: var(--text);
+    }
+    h2 {
+      font-size: 13px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin: 32px 0 4px;
+    }
+    .panel-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+      margin: 12px 0 24px;
+    }
+    .stat-tiles {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+      margin: 12px 0 24px;
+    }
+    .stat-tile {
+      background: var(--panel-bg);
+      padding: 16px 18px;
+      border-top: 3px solid var(--accent-blue);
+    }
+    .stat-tile .label {
+      color: var(--text-muted);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .stat-tile .value {
+      font-family: "Roboto Mono", monospace;
+      font-size: 30px;
+      font-weight: 700;
+      margin-top: 6px;
+      color: var(--text);
+    }
+    .stat-tile .hint {
+      color: var(--text-muted);
+      font-size: 12px;
+      margin-top: 8px;
+      line-height: 1.4;
+    }
+    .chart-hint {
+      color: var(--text-muted);
+      font-size: 13px;
+      margin-top: 2px;
+      margin-bottom: 12px;
+    }
+    .chart-panel {
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 16px 18px;
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 110px 1fr 90px;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .bar-label {
+      font-size: 13px;
+      color: var(--text-muted);
+      text-align: right;
+    }
+    .bar-track {
+      background: var(--track-bg);
+      border-radius: 2px;
+      height: 18px;
+      position: relative;
+    }
+    .bar-fill {
+      height: 18px;
+      background: var(--accent-orange);
+      border-radius: 2px;
+    }
+    .bar-value {
+      font-family: "Roboto Mono", monospace;
+      font-size: 13px;
+      color: var(--text);
+    }
+    select,
+    input[type="number"] {
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 4px;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 14px;
+    }
+    select:focus,
+    input[type="number"]:focus {
+      outline: 1px solid var(--accent-blue);
+    }
+    button {
+      background: var(--accent-blue);
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      padding: 9px 16px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    button:hover {
+      background: #2a62b8;
+    }
+    #loadingMessage {
+      color: var(--text-muted);
+    }
+    #datacenterError {
+      color: var(--accent-red);
+    }
+
+    /* Mobile responsiveness */
+    @media (max-width: 640px) {
+      body {
+        padding: 56px 16px 32px;
+      }
+      .sidebar-toggle,
+      #themeToggle {
+        min-width: 40px;
+        min-height: 40px;
+        padding: 8px;
+      }
+      h1 {
+        font-size: 18px;
+        margin-bottom: 12px;
+      }
+      h2 {
+        margin: 24px 0 4px;
+      }
+      .stat-tile {
+        padding: 14px 14px;
+      }
+      .stat-tile .value {
+        font-size: 24px;
+      }
+      .stat-tile .label,
+      .stat-tile .hint {
+        font-size: 11px;
+      }
+      .bar-row {
+        grid-template-columns: 80px 1fr 70px;
+        gap: 6px;
+        margin-bottom: 6px;
+      }
+      .bar-label {
+        font-size: 12px;
+      }
+      .bar-value {
+        font-size: 12px;
+      }
+      .chart-hint,
+      .chart-panel p {
+        font-size: 12px;
+      }
+      select,
+      input[type="number"],
+      button {
+        min-height: 40px;
+        font-size: 16px;
+        padding: 10px 12px;
+      }
+      .panel-grid {
+        gap: 1px;
+      }
+      .stat-tiles {
+        grid-template-columns: 1fr;
+        gap: 1px;
+      }
+    }
+    /* SVG chart text colors - use currentColor or computed values */
+    svg text {
+      fill: var(--text-muted);
+    }
+    /* Table and dynamic element styling classes */
+    .table-header {
+      text-align: left;
+      padding: 8px;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 500;
+      border-bottom: 1px solid var(--border);
+    }
+    .table-cell {
+      padding: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .table-link {
+      color: var(--accent-blue);
+      text-decoration: none;
+    }
+    .table-link:hover {
+      text-decoration: underline;
+    }
+    .table-row {
+      border-bottom: 1px solid var(--border);
+    }
+    .error-message {
+      color: var(--text-muted);
+      padding: 12px;
+    }
+  </style>
+</head>
+<body>
+  <button id="themeToggle" aria-label="Toggle dark mode"><span id="themeModeIcon">🌙</span><span id="themeModeText">Dark</span></button>
+  <button id="sidebarToggle" class="sidebar-toggle" aria-label="Open navigation" aria-expanded="false">☰</button>
+  <div id="sidebarOverlay" class="sidebar-overlay"></div>
+  <nav id="sidebar" class="sidebar">
+    <a href="/" class="sidebar-link">Home</a>
+    <a href="/map" class="sidebar-link">Map</a>
+    <a href="/dashboard" class="sidebar-link">Stats</a>
+    <a href="/compare" class="sidebar-link">Compare</a>
+    <a href="/export" class="sidebar-link">Export</a>
+    <a href="/performance" class="sidebar-link">Performance</a>
+  </nav>
+
+  <h1>Illinois Power Plants — Stats</h1>
+  <p id="loadingMessage">Loading stats…</p>
+
+  <div id="statsContent" style="display: none;">
+    <div class="stat-tiles">
+      <div class="stat-tile" style="border-top-color: var(--accent-blue);">
+        <div class="label">Total power plants</div>
+        <div class="value" id="totalPlants"></div>
+        <div class="hint">Power plants in the WRI Global Power Plant Database located within Illinois.</div>
+      </div>
+      <div class="stat-tile" style="border-top-color: var(--accent-green);">
+        <div class="label">Total capacity</div>
+        <div class="value" id="totalCapacity"></div>
+        <div class="hint">Combined generating capacity if every plant ran at full power — not how much electricity is actually produced.</div>
+      </div>
+      <div class="stat-tile" style="border-top-color: var(--accent-orange);">
+        <div class="label">Estimated CO₂ / year</div>
+        <div class="value" id="totalCo2"></div>
+        <div class="hint" id="co2Hint">Estimated using real 2019 generation data where available, a capacity-based estimate otherwise.</div>
+      </div>
+    </div>
+
+    <h2>Capacity by fuel type (MW)</h2>
+    <p class="chart-hint">Fuel mix matters because different fuel types produce very different amounts of CO₂ per megawatt — see the estimate above.</p>
+
+    <div class="chart-panel">
+      <div id="fuelBars"></div>
+    </div>
+
+    <h2>Look up a single plant</h2>
+    <p class="chart-hint">Pick a plant to see its own numbers instead of the statewide totals above. Type a letter to jump to a name.</p>
+    <select id="plantPicker">
+      <option value="">— Select a plant —</option>
+    </select>
+
+    <div id="plantPanel" class="stat-tiles" style="display: none; margin-top: 16px;">
+      <div class="stat-tile" style="border-top-color: var(--accent-blue);">
+        <div class="label">Capacity</div>
+        <div class="value" id="plantCapacity"></div>
+        <div class="hint" id="plantFuel"></div>
+      </div>
+      <div class="stat-tile" style="border-top-color: var(--accent-orange);">
+        <div class="label">Estimated CO₂ / year</div>
+        <div class="value" id="plantCo2"></div>
+        <div class="hint" id="plantSource"></div>
+      </div>
+      <div class="stat-tile" style="border-top-color: var(--accent-green);">
+        <div class="label">Generation by year (GWh)</div>
+        <div class="value" style="font-size: 14px;" id="plantGeneration"></div>
+      </div>
+    </div>
+
+    <h2>What would a new data center cost?</h2>
+    <p class="chart-hint">
+      Data centers run near-continuous full load, not an average plant's
+      on-and-off cycle. Enter its power draw to see the CO₂ it would add
+      per year — assuming it's powered by Illinois's current grid mix —
+      and how much forest it would take to offset that.
+    </p>
+    <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 8px;">
+      <label for="datacenterMw">Data center size:</label>
+      <input
+        type="number"
+        id="datacenterMw"
+        min="1"
+        max="10000"
+        step="1"
+        placeholder="e.g. 100"
+        style="width: 100px;"
+      />
+      <span style="color: var(--text-muted); font-size: 14px;">MW</span>
+      <button id="datacenterCalculate">Calculate</button>
+    </div>
+    <p id="datacenterError" style="font-size: 13px; display: none;"></p>
+
+    <div id="datacenterResult" class="stat-tiles" style="display: none; margin-top: 8px;">
+      <div class="stat-tile" style="border-top-color: var(--accent-blue);">
+        <div class="label">Annual energy use</div>
+        <div class="value" id="datacenterEnergy"></div>
+        <div class="hint">Assumes the data center draws a steady load around the clock.</div>
+      </div>
+      <div class="stat-tile" style="border-top-color: var(--accent-orange);">
+        <div class="label">Estimated CO₂ / year</div>
+        <div class="value" id="datacenterCo2"></div>
+        <div class="hint">Based on Illinois's current grid-average emissions per MWh.</div>
+      </div>
+      <div class="stat-tile" style="border-top-color: var(--accent-green);">
+        <div class="label">Forest needed to offset</div>
+        <div class="value" id="datacenterForest"></div>
+        <div class="hint">Hectares of temperate forest that would need to absorb this much CO₂ every year.</div>
+      </div>
+    </div>
+
+    <h2>Illinois's forest carbon sink</h2>
+    <p class="chart-hint">
+      How much of the state's own emissions does its existing tree cover
+      already absorb? Tree cover is estimated from a satellite land-cover
+      model (Google's Dynamic World), not a fixed statistic.
+    </p>
+    <p id="carbonSinkLoading">Loading tree-cover data…</p>
+    <div id="carbonSinkTiles" class="stat-tiles" style="display: none;">
+      <div class="stat-tile" style="border-top-color: var(--accent-green);">
+        <div class="label">Tree-covered area</div>
+        <div class="value" id="treeCoverHectares"></div>
+        <div class="hint">Estimated from a summer-2024 satellite composite across the whole state.</div>
+      </div>
+      <div class="stat-tile" style="border-top-color: var(--accent-blue);">
+        <div class="label">CO₂ sequestered / year</div>
+        <div class="value" id="carbonSequestered"></div>
+        <div class="hint" id="carbonSinkHint">Based on a typical temperate-forest absorption rate per hectare.</div>
+      </div>
+    </div>
+
+    <h2>Illinois power generation trends (2013–2019)</h2>
+    <p class="chart-hint">How the state's measured generation and estimated emissions have changed, and each fuel group's share of generation over seven years.</p>
+
+    <div class="chart-panel" style="margin-bottom: 24px;">
+      <svg id="capacityChart" style="width: 100%; height: 200px; border: 1px solid var(--border); border-radius: 4px;"></svg>
+      <div style="font-size: 12px; color: var(--text-muted); text-align: center; margin-top: 4px;">Measured electricity generation (GWh) — 2013–2019</div>
+    </div>
+
+    <div class="chart-panel" style="margin-bottom: 24px;">
+      <svg id="emissionsChart" style="width: 100%; height: 200px; border: 1px solid var(--border); border-radius: 4px;"></svg>
+      <div style="font-size: 12px; color: var(--text-muted); text-align: center; margin-top: 4px;">Estimated CO₂ emissions (tonnes/year) — 2013–2019</div>
+    </div>
+
+    <div class="chart-panel">
+      <svg id="fuelMixChart" style="width: 100%; height: 250px; border: 1px solid var(--border); border-radius: 4px;"></svg>
+      <div style="font-size: 12px; color: var(--text-muted); text-align: center; margin-top: 4px;">Share of measured generation by fuel group — 2013–2019</div>
+      <div style="display: flex; gap: 16px; margin-top: 12px; font-size: 13px; justify-content: center; flex-wrap: wrap;">
+        <div><span style="display: inline-block; width: 12px; height: 12px; background: #eb6834; border-radius: 2px; margin-right: 4px;"></span>Fossil</div>
+        <div><span style="display: inline-block; width: 12px; height: 12px; background: #1baf7a; border-radius: 2px; margin-right: 4px;"></span>Renewable</div>
+        <div><span style="display: inline-block; width: 12px; height: 12px; background: #2a78d6; border-radius: 2px; margin-right: 4px;"></span>Other</div>
+      </div>
+    </div>
+
+    <h2>Plant rankings</h2>
+    <p class="chart-hint">
+      The top 10 Illinois plants by different measures. Efficiency and carbon
+      intensity use measured 2019 generation, so the few plants without it are
+      left out of those lists.
+    </p>
+    <select id="rankingPicker" aria-label="Choose a ranking">
+      <option value="top_emitters">Biggest total CO₂ emitters</option>
+      <option value="most_carbon_intensive">Most carbon-intensive (CO₂ per GWh)</option>
+      <option value="most_efficient">Most efficient (GWh per MW)</option>
+      <option value="least_efficient">Least efficient (GWh per MW)</option>
+    </select>
+    <p id="rankingStatus" class="chart-hint">Loading rankings…</p>
+    <div class="chart-panel" id="rankingPanel" style="display: none; margin-top: 12px; overflow-x: auto;">
+      <table id="rankingTable" style="width: 100%; border-collapse: collapse; font-size: 14px;"></table>
+    </div>
+
+    <h2>Owners & operators</h2>
+    <p class="chart-hint">
+      The 20 companies/operators that own Illinois power plants, ranked by total
+      CO₂ emissions. This shows the scale of each owner's portfolio.
+    </p>
+    <div class="chart-panel" style="margin-top: 12px; overflow-x: auto;">
+      <table id="ownersTable" style="width: 100%; border-collapse: collapse; font-size: 14px;">
+        <thead style="background-color: var(--border); border-bottom: 1px solid var(--border);">
+          <tr>
+            <th style="padding: 12px; text-align: left; font-weight: 600;">Owner / Operator</th>
+            <th style="padding: 12px; text-align: right; font-weight: 600;">Capacity (MW)</th>
+            <th style="padding: 12px; text-align: right; font-weight: 600;">Annual CO₂ (tonnes)</th>
+            <th style="padding: 12px; text-align: right; font-weight: 600;">Plants</th>
+          </tr>
+        </thead>
+        <tbody id="ownersBody"></tbody>
+      </table>
+    </div>
+
+    <h2>Owner emissions trends (2013–2019)</h2>
+    <p class="chart-hint">
+      How did a specific owner's emissions change over time? Select an owner to see
+      their annual CO₂ emissions across 7 years.
+    </p>
+    <div style="display: flex; gap: 12px; align-items: center; margin-bottom: 12px; flex-wrap: wrap;">
+      <label for="ownerTrendsPicker">Select owner:</label>
+      <select id="ownerTrendsPicker" style="min-width: 250px;"></select>
+    </div>
+    <div class="chart-panel" style="margin-top: 12px; overflow-x: auto;">
+      <svg id="ownerTrendsChart" style="width: 100%; height: 250px; border: 1px solid var(--border); border-radius: 4px;"></svg>
+      <div style="font-size: 12px; color: var(--text-muted); text-align: center; margin-top: 4px;">Annual CO₂ emissions (tonnes)</div>
+    </div>
+
+    <h2>Transition roadmap</h2>
+    <p class="chart-hint">
+      What if Illinois phased out one fuel and replaced it with solar? Pick a
+      fuel and a target year. The plants are retired gradually in a straight
+      line, and the replacement solar produces the same electricity using the
+      emission factor in this app's lookup table (solar is low, not zero).
+      This is a simplified what-if, not a forecast.
+    </p>
+    <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px;">
+      <label for="transitionFuel">Phase out:</label>
+      <select id="transitionFuel">
+        <option value="Coal">Coal</option>
+        <option value="Gas">Gas</option>
+        <option value="Oil">Oil</option>
+        <option value="Waste">Waste</option>
+        <option value="Biomass">Biomass</option>
+      </select>
+      <label for="transitionYear">by year:</label>
+      <input type="number" id="transitionYear" step="1" style="width: 90px;" />
+    </div>
+    <p id="transitionError" style="color: var(--accent-red); font-size: 13px; display: none;"></p>
+    <div class="chart-panel" id="transitionPanel" style="display: none;">
+      <p id="transitionSummary" style="margin: 0 0 12px; font-size: 14px;"></p>
+      <svg id="transitionChart" style="width: 100%; height: 240px;"></svg>
+      <div style="display: flex; gap: 16px; margin-top: 8px; font-size: 13px; justify-content: center; flex-wrap: wrap;">
+        <div><span style="display: inline-block; width: 16px; height: 3px; background: var(--text-muted); margin-right: 6px; vertical-align: middle;"></span>Today's mix (no change)</div>
+        <div><span style="display: inline-block; width: 16px; height: 3px; background: var(--accent-green); margin-right: 6px; vertical-align: middle;"></span>With the phase-out</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function escapeHtml(value) {
+      const element = document.createElement("div");
+      element.textContent = String(value ?? "");
+      return element.innerHTML;
+    }
+
+    const themeToggle = document.getElementById("themeToggle");
+
+    function updateToggleIcon() {
+      const theme = document.documentElement.getAttribute("data-theme");
+      const icon = document.getElementById("themeModeIcon");
+      const text = document.getElementById("themeModeText");
+      if (theme === "dark") {
+        icon.textContent = "☀️";
+        text.textContent = "Light";
+      } else {
+        icon.textContent = "🌙";
+        text.textContent = "Dark";
+      }
+    }
+
+    themeToggle.addEventListener("click", () => {
+      const current = document.documentElement.getAttribute("data-theme");
+      const next = current === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      localStorage.setItem("theme", next);
+      localStorage.setItem("themeManual", "true");
+      updateToggleIcon();
+    });
+
+    updateToggleIcon();
+
+    const sidebar = document.getElementById("sidebar");
+    const sidebarToggle = document.getElementById("sidebarToggle");
+    const sidebarOverlay = document.getElementById("sidebarOverlay");
+
+    function setSidebarOpen(open) {
+      sidebar.classList.toggle("open", open);
+      sidebarOverlay.classList.toggle("visible", open);
+      sidebarToggle.setAttribute("aria-expanded", String(open));
+    }
+
+    sidebarToggle.addEventListener("click", () => {
+      setSidebarOpen(!sidebar.classList.contains("open"));
+    });
+    sidebarOverlay.addEventListener("click", () => setSidebarOpen(false));
+
+    document.querySelectorAll(".sidebar-link").forEach((link) => {
+      if (link.getAttribute("href") === window.location.pathname) {
+        link.classList.add("active");
+      }
+    });
+
+    let allPlants = [];
+    let totalEmissionsTonnes = 0;
+
+    fetch("/api/locations")
+      .then((response) => response.json())
+      .then((plants) => {
+        allPlants = plants;
+        const picker = document.getElementById("plantPicker");
+        const sorted = [...plants].sort((a, b) => a.name.localeCompare(b.name));
+        for (const plant of sorted) {
+          const option = document.createElement("option");
+          option.value = plant.name;
+          option.textContent = plant.name;
+          picker.appendChild(option);
+        }
+      });
+
+    document.getElementById("plantPicker").addEventListener("change", (event) => {
+      const panel = document.getElementById("plantPanel");
+      const name = event.target.value;
+      if (!name) {
+        panel.style.display = "none";
+        return;
+      }
+
+      const plant = allPlants.find((p) => p.name === name);
+      panel.style.display = "flex";
+
+      document.getElementById("plantCapacity").textContent =
+        Math.round(plant.capacity_mw).toLocaleString() + " MW";
+      document.getElementById("plantFuel").textContent = plant.primary_fuel;
+
+      document.getElementById("plantCo2").textContent =
+        Math.round(plant.estimated_co2_tonnes_per_year).toLocaleString() + " t CO2/yr";
+      const SOURCE_DESCRIPTIONS = {
+        measured: "Based on measured 2019 generation.",
+        predicted:
+          "Predicted from a model trained on similar plants (no measured generation on file).",
+        estimated: "Estimated from capacity (no measured generation on file).",
+      };
+      document.getElementById("plantSource").textContent =
+        SOURCE_DESCRIPTIONS[plant.data_source];
+
+      const years = Object.keys(plant.generation_by_year).sort();
+      const genText = years
+        .map((year) => {
+          const value = plant.generation_by_year[year];
+          return `${year}: ${value === null || value === undefined ? "N/A" : Math.round(value).toLocaleString()}`;
+        })
+        .join(" · ");
+      document.getElementById("plantGeneration").textContent = genText;
+    });
+
+    document.getElementById("datacenterCalculate").addEventListener("click", () => {
+      const input = document.getElementById("datacenterMw");
+      const errorBox = document.getElementById("datacenterError");
+      const result = document.getElementById("datacenterResult");
+      const mw = Number(input.value);
+
+      errorBox.style.display = "none";
+      result.style.display = "none";
+
+      if (!input.value || Number.isNaN(mw) || mw <= 0 || mw > 10000) {
+        errorBox.textContent =
+          "Enter a size between 1 and 10000 MW.";
+        errorBox.style.display = "block";
+        return;
+      }
+
+      fetch(`/api/datacenter-impact?mw=${mw}`)
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error("Request failed");
+          }
+          return response.json();
+        })
+        .then((impact) => {
+          result.style.display = "flex";
+          document.getElementById("datacenterEnergy").textContent =
+            Math.round(impact.annual_energy_mwh).toLocaleString() + " MWh/yr";
+          document.getElementById("datacenterCo2").textContent =
+            Math.round(impact.estimated_co2_tonnes_per_year).toLocaleString() +
+            " t CO2/yr";
+          document.getElementById("datacenterForest").textContent =
+            Math.round(impact.forest_hectares_to_offset).toLocaleString() +
+            " hectares";
+        })
+        .catch(() => {
+          errorBox.textContent = "Failed to calculate. Please try again.";
+          errorBox.style.display = "block";
+        });
+    });
+
+    fetch("/api/stats")
+      .then((response) => response.json())
+      .then((stats) => {
+        document.getElementById("loadingMessage").style.display = "none";
+        document.getElementById("statsContent").style.display = "block";
+
+        document.getElementById("totalPlants").textContent =
+          stats.total_plants.toLocaleString();
+        document.getElementById("totalCapacity").textContent =
+          Math.round(stats.total_capacity_mw).toLocaleString() + " MW";
+        
+        document.getElementById("totalCo2").textContent =
+          Math.round(stats.total_estimated_co2_tonnes_per_year).toLocaleString() + " t CO2/yr";
+        totalEmissionsTonnes = stats.total_estimated_co2_tonnes_per_year;
+
+        const carsEquivalent = Math.round(stats.total_estimated_co2_tonnes_per_year / 4.6);
+        document.getElementById("co2Hint").textContent +=
+          ` That's roughly ${carsEquivalent.toLocaleString()} cars driven for a year (EPA average).`;
+
+        const maxCapacity = Math.max(
+          ...stats.by_fuel.map((row) => row.capacity_mw),
+        );
+        const container = document.getElementById("fuelBars");
+
+        for (const row of stats.by_fuel) {
+          const pct = (row.capacity_mw / maxCapacity) * 100;
+
+          const barRow = document.createElement("div");
+          barRow.className = "bar-row";
+
+          const label = document.createElement("div");
+          label.className = "bar-label";
+          label.textContent = row.fuel; // untrusted data: textContent, not innerHTML
+
+          const track = document.createElement("div");
+          track.className = "bar-track";
+          const fill = document.createElement("div");
+          fill.className = "bar-fill";
+          fill.style.width = pct + "%";
+          fill.title = `${row.fuel}: ${Math.round(row.capacity_mw).toLocaleString()} MW`;
+          track.appendChild(fill);
+
+          const value = document.createElement("div");
+          value.className = "bar-value";
+          value.textContent = Math.round(row.capacity_mw).toLocaleString() + " MW";
+
+          barRow.appendChild(label);
+          barRow.appendChild(track);
+          barRow.appendChild(value);
+          container.appendChild(barRow);
+        }
+
+        return fetch("/api/carbon-sink");
+      })
+      .then((response) => {
+        if (!response.ok) {
+          // 503 means Earth Engine isn't configured on this machine yet —
+          // a real, expected state (e.g. someone's fresh clone), not
+          // a bug, so it gets its own message rather than "failed to load".
+          document.getElementById("carbonSinkLoading").textContent =
+            "Tree-cover data isn't available on this server right now.";
+          return null;
+        }
+        return response.json();
+      })
+      .then((sink) => {
+        if (!sink) {
+          return;
+        }
+        document.getElementById("carbonSinkLoading").style.display = "none";
+        document.getElementById("carbonSinkTiles").style.display = "flex";
+
+        document.getElementById("treeCoverHectares").textContent =
+          Math.round(sink.tree_cover_hectares).toLocaleString() + " ha";
+        document.getElementById("carbonSequestered").textContent =
+          Math.round(sink.estimated_co2_sequestered_tonnes_per_year).toLocaleString() +
+          " t CO2/yr";
+
+        if (totalEmissionsTonnes > 0) {
+          const offsetPct = (
+            (sink.estimated_co2_sequestered_tonnes_per_year / totalEmissionsTonnes) *
+            100
+          ).toFixed(1);
+          document.getElementById("carbonSinkHint").textContent +=
+            ` That's about ${offsetPct}% of the power plants' emissions estimated above.`;
+        }
+      })
+      .catch((error) => {
+        document.getElementById("loadingMessage").textContent =
+          "Failed to load stats. Please try refreshing the page.";
+      });
+
+    // Fuel type color mapping (matches the map)
+    const FOSSIL_FUELS = ["Gas", "Oil", "Coal", "Waste"];
+    const RENEWABLE_FUELS = ["Wind", "Solar", "Hydro", "Biomass"];
+
+    function colorForFuel(fuel) {
+      if (FOSSIL_FUELS.includes(fuel)) return "#eb6834";
+      if (RENEWABLE_FUELS.includes(fuel)) return "#1baf7a";
+      return "#2a78d6";
+    }
+
+    function fuelGroup(fuel) {
+      if (FOSSIL_FUELS.includes(fuel)) return "Fossil";
+      if (RENEWABLE_FUELS.includes(fuel)) return "Renewable";
+      return "Other";
+    }
+
+    function renderLineChart(svgId, data, valueKey) {
+      const svg = document.getElementById(svgId);
+      const width = svg.parentElement.offsetWidth;
+      const height = 200;
+      const padding = { top: 20, right: 30, bottom: 30, left: 60 };
+      const innerWidth = width - padding.left - padding.right;
+      const innerHeight = height - padding.top - padding.bottom;
+
+      svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+      svg.innerHTML = "";
+
+      const minYear = Math.min(...data.map(d => d.year));
+      const maxYear = Math.max(...data.map(d => d.year));
+      const maxValue = Math.max(...data.map(d => d[valueKey]));
+      const minValue = 0;
+
+      // Axes
+      const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      g.setAttribute("transform", `translate(${padding.left},${padding.top})`);
+
+      // Y-axis
+      const yAxis = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      yAxis.setAttribute("x1", 0);
+      yAxis.setAttribute("y1", 0);
+      yAxis.setAttribute("x2", 0);
+      yAxis.setAttribute("y2", innerHeight);
+      yAxis.setAttribute("stroke", "#ccc");
+      yAxis.setAttribute("stroke-width", 1);
+      g.appendChild(yAxis);
+
+      // X-axis
+      const xAxis = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      xAxis.setAttribute("x1", 0);
+      xAxis.setAttribute("y1", innerHeight);
+      xAxis.setAttribute("x2", innerWidth);
+      xAxis.setAttribute("y2", innerHeight);
+      xAxis.setAttribute("stroke", "#ccc");
+      xAxis.setAttribute("stroke-width", 1);
+      g.appendChild(xAxis);
+
+      // Scale functions
+      const xScale = (year) => ((year - minYear) / (maxYear - minYear)) * innerWidth;
+      const yScale = (value) => innerHeight - ((value - minValue) / (maxValue - minValue)) * innerHeight;
+
+      // Line path
+      const points = data.map(d => {
+        return `${xScale(d.year)},${yScale(d[valueKey])}`;
+      }).join(" ");
+
+      const polyline = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+      polyline.setAttribute("points", points);
+      polyline.setAttribute("fill", "none");
+      polyline.setAttribute("stroke", "#3274d9");
+      polyline.setAttribute("stroke-width", 2);
+      polyline.setAttribute("stroke-linejoin", "round");
+      g.appendChild(polyline);
+
+      // Y-axis labels: zero and the maximum, so the line's scale is readable
+      for (const tick of [0, maxValue]) {
+        const tickLabel = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        tickLabel.setAttribute("x", -6);
+        tickLabel.setAttribute("y", yScale(tick) + 4);
+        tickLabel.setAttribute("text-anchor", "end");
+        tickLabel.setAttribute("font-size", 11);
+        tickLabel.textContent = Math.round(tick).toLocaleString();
+        g.appendChild(tickLabel);
+      }
+
+      // Year labels
+      for (const d of data) {
+        const x = xScale(d.year);
+        const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        text.setAttribute("x", x);
+        text.setAttribute("y", innerHeight + 15);
+        text.setAttribute("text-anchor", "middle");
+        text.setAttribute("font-size", 11);
+        text.textContent = String(d.year);
+        g.appendChild(text);
+      }
+
+      svg.appendChild(g);
+    }
+
+    function renderStackedAreaChart(svgId, fuelMixData) {
+      const svg = document.getElementById(svgId);
+      const width = svg.parentElement.offsetWidth;
+      const height = 250;
+      const padding = { top: 20, right: 30, bottom: 30, left: 60 };
+      const innerWidth = width - padding.left - padding.right;
+      const innerHeight = height - padding.top - padding.bottom;
+
+      svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+      svg.innerHTML = "";
+
+      // Organize data by year and fuel
+      const yearMap = {};
+      for (const item of fuelMixData) {
+        if (!yearMap[item.year]) yearMap[item.year] = {};
+        yearMap[item.year][item.fuel] = item.generation_gwh;
+      }
+
+      const years = Object.keys(yearMap).map(y => parseInt(y)).sort((a, b) => a - b);
+      const fuels = [...new Set(fuelMixData.map(d => d.fuel))].sort();
+      const groupedFuels = {};
+
+      for (const fuel of fuels) {
+        const group = fuelGroup(fuel);
+        if (!groupedFuels[group]) groupedFuels[group] = [];
+        groupedFuels[group].push(fuel);
+      }
+
+      const groups = Object.keys(groupedFuels).sort();
+      const minYear = Math.min(...years);
+      const maxYear = Math.max(...years);
+
+      // Compute stacked values
+      const stackedData = [];
+      for (const year of years) {
+        const row = { year };
+        let cumulative = 0;
+        for (const group of groups) {
+          const groupGeneration = groupedFuels[group].reduce((sum, f) => sum + (yearMap[year][f] || 0), 0);
+          row[`${group}_start`] = cumulative;
+          row[`${group}_end`] = cumulative + groupGeneration;
+          cumulative += groupGeneration;
+        }
+        row.total = cumulative;
+        stackedData.push(row);
+      }
+
+      // Show each group's share of the year's total, so every year spans 0-100%
+      for (const row of stackedData) {
+        for (const group of groups) {
+          row[`${group}_start`] = row.total === 0 ? 0 : row[`${group}_start`] / row.total;
+          row[`${group}_end`] = row.total === 0 ? 0 : row[`${group}_end`] / row.total;
+        }
+      }
+
+      const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      g.setAttribute("transform", `translate(${padding.left},${padding.top})`);
+
+      // Y-axis
+      const yAxis = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      yAxis.setAttribute("x1", 0);
+      yAxis.setAttribute("y1", 0);
+      yAxis.setAttribute("x2", 0);
+      yAxis.setAttribute("y2", innerHeight);
+      yAxis.setAttribute("stroke", "#ccc");
+      yAxis.setAttribute("stroke-width", 1);
+      g.appendChild(yAxis);
+
+      // X-axis
+      const xAxis = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      xAxis.setAttribute("x1", 0);
+      xAxis.setAttribute("y1", innerHeight);
+      xAxis.setAttribute("x2", innerWidth);
+      xAxis.setAttribute("y2", innerHeight);
+      xAxis.setAttribute("stroke", "#ccc");
+      xAxis.setAttribute("stroke-width", 1);
+      g.appendChild(xAxis);
+
+      const xScale = (year) => ((year - minYear) / (maxYear - minYear)) * innerWidth;
+      const yScale = (share) => innerHeight - share * innerHeight;
+
+      // Draw stacked areas
+      for (const group of groups) {
+        const points = [];
+        for (const row of stackedData) {
+          points.push(`${xScale(row.year)},${yScale(row[`${group}_end`])}`);
+        }
+        for (let i = stackedData.length - 1; i >= 0; i--) {
+          const row = stackedData[i];
+          points.push(`${xScale(row.year)},${yScale(row[`${group}_start`])}`);
+        }
+
+        const polygon = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+        polygon.setAttribute("points", points.join(" "));
+        polygon.setAttribute("fill", colorForFuel(groupedFuels[group][0]));
+        polygon.setAttribute("fill-opacity", 0.7);
+        polygon.setAttribute("stroke", "none");
+        g.appendChild(polygon);
+      }
+
+      // Y-axis labels: 0% and 100%
+      for (const share of [0, 1]) {
+        const shareLabel = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        shareLabel.setAttribute("x", -6);
+        shareLabel.setAttribute("y", yScale(share) + 4);
+        shareLabel.setAttribute("text-anchor", "end");
+        shareLabel.setAttribute("font-size", 11);
+        shareLabel.textContent = `${share * 100}%`;
+        g.appendChild(shareLabel);
+      }
+
+      // Year labels
+      for (const year of years) {
+        const x = xScale(year);
+        const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        text.setAttribute("x", x);
+        text.setAttribute("y", innerHeight + 15);
+        text.setAttribute("text-anchor", "middle");
+        text.setAttribute("font-size", 11);
+        text.textContent = String(year);
+        g.appendChild(text);
+      }
+
+      svg.appendChild(g);
+    }
+
+    fetch("/api/historical-trends")
+      .then((response) => response.json())
+      .then((trends) => {
+        renderLineChart("capacityChart", trends.capacity_trend, "generation_gwh");
+        renderLineChart("emissionsChart", trends.emissions_trend, "estimated_co2_tonnes_per_year");
+        renderStackedAreaChart("fuelMixChart", trends.fuel_mix_trend);
+      })
+      .catch((error) => {
+        console.error("Failed to load historical trends:", error);
+      });
+
+    const RANKING_METRICS = {
+      top_emitters: {
+        header: "CO₂ (t/yr)",
+        format: (p) => Math.round(p.estimated_co2_tonnes_per_year).toLocaleString(),
+      },
+      most_carbon_intensive: {
+        header: "CO₂ per GWh",
+        format: (p) => p.co2_intensity_tonnes_per_gwh.toFixed(1),
+      },
+      most_efficient: {
+        header: "GWh per MW",
+        format: (p) => p.efficiency_gwh_per_mw.toFixed(2),
+      },
+      least_efficient: {
+        header: "GWh per MW",
+        format: (p) => p.efficiency_gwh_per_mw.toFixed(2),
+      },
+    };
+    let rankings = null;
+
+    function renderRanking(key) {
+      const metric = RANKING_METRICS[key];
+      const table = document.getElementById("rankingTable");
+      table.replaceChildren();
+
+      const headerRow = table.insertRow();
+      for (const title of ["#", "Plant", "Fuel", "Capacity (MW)", metric.header]) {
+        const th = document.createElement("th");
+        th.textContent = title;
+        th.className = "table-header";
+        headerRow.appendChild(th);
+      }
+
+      rankings[key].forEach((plant, index) => {
+        const row = table.insertRow();
+        const link = document.createElement("a");
+        link.href = `/plant/${plant.id}`;
+        link.textContent = plant.name;
+        link.className = "table-link";
+
+        const cells = [
+          String(index + 1),
+          link,
+          plant.primary_fuel,
+          Math.round(plant.capacity_mw).toLocaleString(),
+          metric.format(plant),
+        ];
+        for (const content of cells) {
+          const td = row.insertCell();
+          td.className = "table-cell";
+          if (typeof content === "string") {
+            td.textContent = content;
+          } else {
+            td.appendChild(content);
+          }
+        }
+      });
+    }
+
+    fetch("/api/rankings")
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error("Request failed");
+        }
+        return response.json();
+      })
+      .then((data) => {
+        rankings = data;
+        document.getElementById("rankingStatus").style.display = "none";
+        document.getElementById("rankingPanel").style.display = "block";
+        renderRanking(document.getElementById("rankingPicker").value);
+      })
+      .catch(() => {
+        document.getElementById("rankingStatus").textContent =
+          "Failed to load rankings. Please try refreshing the page.";
+      });
+
+    document.getElementById("rankingPicker").addEventListener("change", (event) => {
+      if (rankings) {
+        renderRanking(event.target.value);
+      }
+    });
+
+    // Load and display owners/operators
+    fetch("/api/owners")
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error("Request failed");
+        }
+        return response.json();
+      })
+      .then((data) => {
+        const tbody = document.getElementById("ownersBody");
+        tbody.innerHTML = "";
+        for (const owner of data.owners.slice(0, 20)) {
+          const row = document.createElement("tr");
+          row.className = "table-row";
+          row.innerHTML = `
+            <td style="padding: 12px; text-align: left;">${escapeHtml(owner.owner || "Unknown")}</td>
+            <td style="padding: 12px; text-align: right;">${Math.round(owner.total_capacity_mw).toLocaleString()} MW</td>
+            <td style="padding: 12px; text-align: right;">${Math.round(owner.total_emissions_tonnes_per_year / 1e6).toLocaleString()}M t</td>
+            <td style="padding: 12px; text-align: right;">${owner.plant_count}</td>
+          `;
+          tbody.appendChild(row);
+        }
+      })
+      .catch((error) => {
+        document.getElementById("ownersBody").innerHTML = `<tr><td colspan="4" class="error-message">Failed to load owners: ${error.message}</td></tr>`;
+      });
+
+    // Load owner trends: populate dropdown and set up chart
+    fetch("/api/owners")
+      .then((response) => response.json())
+      .then((data) => {
+        const picker = document.getElementById("ownerTrendsPicker");
+        for (const owner of data.owners) {
+          const option = document.createElement("option");
+          option.value = owner.owner || "Unknown";
+          option.textContent = `${owner.owner || "Unknown"} (${owner.total_emissions_tonnes_per_year.toLocaleString(undefined, {maximumFractionDigits: 0})} t CO₂)`;
+          picker.appendChild(option);
+        }
+
+        // Load trends for first owner
+        if (data.owners.length > 0) {
+          loadOwnerTrends(data.owners[0].owner || "Unknown");
+        }
+      });
+
+    function loadOwnerTrends(owner) {
+      fetch(`/api/owner-trends?owner=${encodeURIComponent(owner)}`)
+        .then((response) => response.json())
+        .then((data) => {
+          renderOwnerTrendsChart(data);
+        })
+        .catch((error) => {
+          console.error("Failed to load owner trends:", error);
+        });
+    }
+
+    function renderOwnerTrendsChart(data) {
+      const svg = document.getElementById("ownerTrendsChart");
+      const width = svg.parentElement.offsetWidth;
+      const height = 250;
+      const padding = { top: 20, right: 30, bottom: 30, left: 80 };
+      const innerWidth = width - padding.left - padding.right;
+      const innerHeight = height - padding.top - padding.bottom;
+
+      svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+      svg.innerHTML = "";
+
+      const years = data.years;
+      const minYear = Math.min(...years.map(y => y.year));
+      const maxYear = Math.max(...years.map(y => y.year));
+      const maxEmissions = Math.max(...years.map(y => y.total_emissions_tonnes), 1000000);
+
+      // Create group for axes
+      const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      g.setAttribute("transform", `translate(${padding.left},${padding.top})`);
+
+      // Y-axis
+      const yAxis = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      yAxis.setAttribute("x1", 0);
+      yAxis.setAttribute("y1", 0);
+      yAxis.setAttribute("x2", 0);
+      yAxis.setAttribute("y2", innerHeight);
+      yAxis.setAttribute("stroke", "#ccc");
+      yAxis.setAttribute("stroke-width", 1);
+      g.appendChild(yAxis);
+
+      // X-axis
+      const xAxis = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      xAxis.setAttribute("x1", 0);
+      xAxis.setAttribute("y1", innerHeight);
+      xAxis.setAttribute("x2", innerWidth);
+      xAxis.setAttribute("y2", innerHeight);
+      xAxis.setAttribute("stroke", "#ccc");
+      xAxis.setAttribute("stroke-width", 1);
+      g.appendChild(xAxis);
+
+      const xScale = (year) => ((year - minYear) / (maxYear - minYear)) * innerWidth;
+      const yScale = (value) => innerHeight - (value / maxEmissions) * innerHeight;
+
+      // Draw line
+      const points = years.map(d => `${xScale(d.year)},${yScale(d.total_emissions_tonnes)}`).join(" ");
+      const polyline = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+      polyline.setAttribute("points", points);
+      polyline.setAttribute("fill", "none");
+      polyline.setAttribute("stroke", "#ff6b35");
+      polyline.setAttribute("stroke-width", 2.5);
+      polyline.setAttribute("stroke-linejoin", "round");
+      g.appendChild(polyline);
+
+      // Year labels
+      for (const year of years) {
+        const x = xScale(year.year);
+        const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        text.setAttribute("x", x);
+        text.setAttribute("y", innerHeight + 15);
+        text.setAttribute("text-anchor", "middle");
+        text.setAttribute("font-size", 11);
+        text.textContent = String(year.year);
+        g.appendChild(text);
+      }
+
+      // Y-axis labels
+      for (const emissions of [0, maxEmissions]) {
+        const y = yScale(emissions);
+        const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        label.setAttribute("x", -6);
+        label.setAttribute("y", y + 4);
+        label.setAttribute("text-anchor", "end");
+        label.setAttribute("font-size", 11);
+        label.textContent = (emissions / 1e6).toFixed(1) + "M";
+        g.appendChild(label);
+      }
+
+      svg.appendChild(g);
+    }
+
+    document.getElementById("ownerTrendsPicker").addEventListener("change", (event) => {
+      loadOwnerTrends(event.target.value);
+    });
+
+    function svgElement(name, attributes) {
+      const element = document.createElementNS("http://www.w3.org/2000/svg", name);
+      for (const [key, value] of Object.entries(attributes)) {
+        element.setAttribute(key, value);
+      }
+      return element;
+    }
+
+    function renderTransitionChart(transition) {
+      const svg = document.getElementById("transitionChart");
+      const width = svg.parentElement.clientWidth || 600;
+      const height = 240;
+      const pad = { top: 16, right: 16, bottom: 28, left: 64 };
+      const innerWidth = width - pad.left - pad.right;
+      const innerHeight = height - pad.top - pad.bottom;
+      svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+      svg.replaceChildren();
+
+      const points = transition.points;
+      const maxValue = transition.baseline_co2_tonnes * 1.05;
+      const xScale = (year) =>
+        pad.left + ((year - transition.start_year) / (transition.target_year - transition.start_year)) * innerWidth;
+      const yScale = (value) => pad.top + innerHeight - (value / maxValue) * innerHeight;
+
+      for (const fraction of [0, 0.5, 1]) {
+        const value = maxValue * fraction;
+        svg.appendChild(svgElement("line", {
+          x1: pad.left, x2: width - pad.right, y1: yScale(value), y2: yScale(value),
+          stroke: "currentColor", "stroke-opacity": 0.15,
+        }));
+        const label = svgElement("text", {
+          x: pad.left - 8, y: yScale(value) + 4, "text-anchor": "end", "font-size": 11, fill: "currentColor", "fill-opacity": 0.7,
+        });
+        label.textContent = (value / 1e6).toFixed(0) + "M t";
+        svg.appendChild(label);
+      }
+
+      for (const year of [transition.start_year, transition.target_year]) {
+        const label = svgElement("text", {
+          x: xScale(year), y: height - 8, "text-anchor": year === transition.start_year ? "start" : "end",
+          "font-size": 11, fill: "currentColor", "fill-opacity": 0.7,
+        });
+        label.textContent = String(year);
+        svg.appendChild(label);
+      }
+
+      const lineFor = (field, color, width) =>
+        svgElement("polyline", {
+          points: points.map((p) => `${xScale(p.year)},${yScale(p[field])}`).join(" "),
+          fill: "none", stroke: color, "stroke-width": width, "stroke-linejoin": "round",
+        });
+      svg.appendChild(lineFor("baseline_co2_tonnes", "#8e8e8e", 2));
+      svg.appendChild(lineFor("scenario_co2_tonnes", "#73bf69", 3));
+    }
+
+    function loadTransition() {
+      const fuel = document.getElementById("transitionFuel").value;
+      const year = document.getElementById("transitionYear").value;
+      const errorBox = document.getElementById("transitionError");
+      const panel = document.getElementById("transitionPanel");
+      errorBox.style.display = "none";
+
+      fetch(`/api/transition?fuel=${encodeURIComponent(fuel)}&target_year=${encodeURIComponent(year)}`)
+        .then(async (response) => {
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+            throw new Error(typeof body.detail === "string" ? body.detail : "Request failed");
+          }
+          return response.json();
+        })
+        .then((transition) => {
+          const saved = transition.baseline_co2_tonnes - transition.fully_transitioned_co2_tonnes;
+          const percent = (saved / transition.baseline_co2_tonnes) * 100;
+          document.getElementById("transitionSummary").textContent =
+            `Replacing ${transition.fuel} with solar by ${transition.target_year} would cut about ` +
+            `${Math.round(saved).toLocaleString()} t CO2/yr (${percent.toFixed(1)}% of the statewide total).`;
+          panel.style.display = "block";
+          renderTransitionChart(transition);
+        })
+        .catch((error) => {
+          panel.style.display = "none";
+          errorBox.textContent = error.message.startsWith("Request failed")
+            ? "Failed to load the roadmap. Please try again."
+            : error.message;
+          errorBox.style.display = "block";
+        });
+    }
+
+    document.getElementById("transitionYear").value = new Date().getFullYear() + 10;
+    document.getElementById("transitionFuel").addEventListener("change", loadTransition);
+    document.getElementById("transitionYear").addEventListener("change", loadTransition);
+    loadTransition();
+  </script>
+</body>
+</html>

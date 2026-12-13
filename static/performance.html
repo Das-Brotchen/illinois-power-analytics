@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CyberGIS Dashboard — Performance</title>
+  <link
+    rel="icon"
+    href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%E2%9A%A1</text></svg>"
+  />
+  <script>
+    (function () {
+      function getTimeBasedTheme() {
+        const now = new Date();
+        const hour = now.getHours();
+        // Dark theme from 6 PM (18:00) to 6 AM (6:00)
+        const isDayTime = hour >= 6 && hour < 18;
+        return isDayTime ? "light" : "dark";
+      }
+
+      function applyTheme() {
+        const isManual = localStorage.getItem("themeManual");
+        if (isManual === "true") {
+          // User manually chose, respect that choice
+          const theme = localStorage.getItem("theme") || "light";
+          document.documentElement.setAttribute("data-theme", theme);
+        } else {
+          // Auto-detect based on time
+          const theme = getTimeBasedTheme();
+          document.documentElement.setAttribute("data-theme", theme);
+          localStorage.setItem("theme", theme);
+          localStorage.setItem("themeManual", "false");
+        }
+      }
+
+      // Apply initial theme
+      applyTheme();
+
+      // Check every minute if theme should change (only if not manually set)
+      setInterval(() => {
+        if (localStorage.getItem("themeManual") !== "true") {
+          applyTheme();
+        }
+      }, 60000);
+    })();
+  </script>
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@500;700&display=swap"
+  />
+  <style>
+    :root {
+      --bg: #f4f5f5;
+      --panel-bg: #ffffff;
+      --border: #d9dadb;
+      --text: #171819;
+      --text-muted: #6c7980;
+      --accent-orange: #ff780a;
+      --accent-blue: #3274d9;
+      --accent-green: #73bf69;
+      --accent-red: #f2495c;
+    }
+    :root[data-theme="dark"] {
+      --bg: #111217;
+      --panel-bg: #181b1f;
+      --border: #2c3235;
+      --text: #d8d9da;
+      --text-muted: #8e8e8e;
+      --accent-orange: #ff780a;
+      --accent-blue: #3274d9;
+      --accent-green: #73bf69;
+      --accent-red: #f2495c;
+      --track-bg: #e3e4e5;
+    }
+    :root[data-theme="dark"] {
+      --track-bg: #0e0f13;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: "Roboto", system-ui, sans-serif;
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 64px 24px 48px;
+      background: var(--bg);
+      color: var(--text);
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+    #themeToggle {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 200;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel-bg);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    #themeToggle:hover {
+      border-color: var(--accent-blue);
+    }
+    .sidebar-toggle {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 200;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--panel-bg);
+      color: var(--text);
+      font-size: 16px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .sidebar-toggle:hover {
+      border-color: var(--accent-blue);
+    }
+    .sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 100vh;
+      width: 200px;
+      background: var(--panel-bg);
+      border-right: 1px solid var(--border);
+      padding: 72px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transform: translateX(-100%);
+      transition: transform 0.2s ease;
+      z-index: 150;
+    }
+    .sidebar.open {
+      transform: translateX(0);
+    }
+    .sidebar-link {
+      padding: 10px 12px;
+      border-radius: 6px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .sidebar-link:hover,
+    .sidebar-link.active {
+      background: var(--bg);
+      color: var(--text);
+    }
+    .sidebar-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.3);
+      z-index: 140;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .sidebar-overlay.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    h1 {
+      font-size: 20px;
+      font-weight: 500;
+      margin: 0 0 20px;
+      color: var(--text);
+    }
+    h2 {
+      font-size: 13px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin: 32px 0 4px;
+    }
+    .panel-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+      margin: 12px 0 24px;
+    }
+    .stat-tiles {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+      margin: 12px 0 24px;
+    }
+    .stat-tile {
+      background: var(--panel-bg);
+      padding: 16px 18px;
+      border-top: 3px solid var(--accent-blue);
+    }
+    .stat-tile .label {
+      color: var(--text-muted);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .stat-tile .value {
+      font-family: "Roboto Mono", monospace;
+      font-size: 30px;
+      font-weight: 700;
+      margin-top: 6px;
+      color: var(--text);
+    }
+    .stat-tile .hint {
+      color: var(--text-muted);
+      font-size: 12px;
+      margin-top: 8px;
+      line-height: 1.4;
+    }
+    .chart-hint {
+      color: var(--text-muted);
+      font-size: 13px;
+      margin-top: 2px;
+      margin-bottom: 12px;
+    }
+    .chart-panel {
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 16px 18px;
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 110px 1fr 90px;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .bar-label {
+      font-size: 13px;
+      color: var(--text-muted);
+      text-align: right;
+    }
+    .bar-track {
+      background: var(--track-bg);
+      border-radius: 2px;
+      height: 18px;
+      position: relative;
+    }
+    .bar-fill {
+      height: 18px;
+      background: var(--accent-orange);
+      border-radius: 2px;
+    }
+    .bar-value {
+      font-family: "Roboto Mono", monospace;
+      font-size: 13px;
+      color: var(--text);
+    }
+    select,
+    input[type="number"] {
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 4px;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 14px;
+    }
+    select:focus,
+    input[type="number"]:focus {
+      outline: 1px solid var(--accent-blue);
+    }
+    button {
+      background: var(--accent-blue);
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      padding: 9px 16px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    button:hover {
+      background: #2a62b8;
+    }
+    #loadingMessage {
+      color: var(--text-muted);
+    }
+    #datacenterError {
+      color: var(--accent-red);
+    }
+
+    /* Mobile responsiveness */
+    @media (max-width: 640px) {
+      body {
+        padding: 56px 16px 32px;
+      }
+      .sidebar-toggle,
+      #themeToggle {
+        min-width: 40px;
+        min-height: 40px;
+        padding: 8px;
+      }
+      h1 {
+        font-size: 18px;
+        margin-bottom: 12px;
+      }
+      h2 {
+        margin: 24px 0 4px;
+      }
+      .stat-tile {
+        padding: 14px 14px;
+      }
+      .stat-tile .value {
+        font-size: 24px;
+      }
+      .stat-tile .label,
+      .stat-tile .hint {
+        font-size: 11px;
+      }
+      .bar-row {
+        grid-template-columns: 80px 1fr 70px;
+        gap: 6px;
+        margin-bottom: 6px;
+      }
+      .bar-label {
+        font-size: 12px;
+      }
+      .bar-value {
+        font-size: 12px;
+      }
+      .chart-hint,
+      .chart-panel p {
+        font-size: 12px;
+      }
+      select,
+      input[type="number"],
+      button {
+        min-height: 40px;
+        font-size: 16px;
+        padding: 10px 12px;
+      }
+      .panel-grid {
+        gap: 1px;
+      }
+      .stat-tiles {
+        grid-template-columns: 1fr;
+        gap: 1px;
+      }
+    }
+
+    table.perf {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    table.perf th {
+      text-align: left;
+      padding: 8px;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 500;
+      border-bottom: 1px solid var(--border);
+    }
+    table.perf td {
+      padding: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    table.perf td.num,
+    table.perf th.num {
+      text-align: right;
+      font-family: "Roboto Mono", monospace;
+    }
+    .flag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--accent-orange);
+      color: var(--accent-orange);
+    }
+    .flag-ok {
+      border-color: var(--border);
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <button id="themeToggle" aria-label="Toggle dark mode"><span id="themeModeIcon">🌙</span><span id="themeModeText">Dark</span></button>
+  <button id="sidebarToggle" class="sidebar-toggle" aria-label="Open navigation" aria-expanded="false">☰</button>
+  <div id="sidebarOverlay" class="sidebar-overlay"></div>
+  <nav id="sidebar" class="sidebar">
+    <a href="/" class="sidebar-link">Home</a>
+    <a href="/map" class="sidebar-link">Map</a>
+    <a href="/dashboard" class="sidebar-link">Stats</a>
+    <a href="/compare" class="sidebar-link">Compare</a>
+    <a href="/export" class="sidebar-link">Export</a>
+    <a href="/performance" class="sidebar-link">Performance</a>
+  </nav>
+
+  <h1>App performance</h1>
+  <p class="chart-hint">
+    How fast each of this app's data requests is, measured from your browser
+    right now (each is requested 5 times; the first is usually slowest).
+    A request is flagged <strong>Slow</strong> above 150 ms or
+    <strong>Large</strong> above 200 KB, since those are what a
+    visitor on a phone would feel first.
+  </p>
+
+  <div style="display: flex; gap: 12px; align-items: center; margin-bottom: 16px;">
+    <button id="runButton">Run again</button>
+    <span id="runStatus" style="color: var(--text-muted); font-size: 14px;">Starting…</span>
+  </div>
+
+  <p id="summary" style="font-size: 14px;"></p>
+  <div class="chart-panel" style="overflow-x: auto;">
+    <table class="perf" id="perfTable">
+      <thead>
+        <tr>
+          <th>Request</th>
+          <th class="num">Typical (ms)</th>
+          <th class="num">Slowest (ms)</th>
+          <th class="num">Size (KB)</th>
+          <th>Verdict</th>
+        </tr>
+      </thead>
+      <tbody id="perfBody"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const themeToggle = document.getElementById("themeToggle");
+
+    function updateToggleIcon() {
+      const theme = document.documentElement.getAttribute("data-theme");
+      const icon = document.getElementById("themeModeIcon");
+      const text = document.getElementById("themeModeText");
+      if (theme === "dark") {
+        icon.textContent = "☀️";
+        text.textContent = "Light";
+      } else {
+        icon.textContent = "🌙";
+        text.textContent = "Dark";
+      }
+    }
+
+    themeToggle.addEventListener("click", () => {
+      const current = document.documentElement.getAttribute("data-theme");
+      const next = current === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      localStorage.setItem("theme", next);
+      localStorage.setItem("themeManual", "true");
+      updateToggleIcon();
+    });
+
+    updateToggleIcon();
+
+    const sidebar = document.getElementById("sidebar");
+    const sidebarToggle = document.getElementById("sidebarToggle");
+    const sidebarOverlay = document.getElementById("sidebarOverlay");
+
+    function setSidebarOpen(open) {
+      sidebar.classList.toggle("open", open);
+      sidebarOverlay.classList.toggle("visible", open);
+      sidebarToggle.setAttribute("aria-expanded", String(open));
+    }
+
+    sidebarToggle.addEventListener("click", () => {
+      setSidebarOpen(!sidebar.classList.contains("open"));
+    });
+    sidebarOverlay.addEventListener("click", () => setSidebarOpen(false));
+
+    document.querySelectorAll(".sidebar-link").forEach((link) => {
+      if (link.getAttribute("href") === window.location.pathname) {
+        link.classList.add("active");
+      }
+    });
+
+
+    const SLOW_MS = 150;
+    const LARGE_KB = 200;
+    const RUNS_PER_REQUEST = 5;
+
+    function median(values) {
+      const sorted = [...values].sort((a, b) => a - b);
+      const middle = Math.floor(sorted.length / 2);
+      return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+    }
+
+    async function timeRequest(url) {
+      const times = [];
+      let bytes = 0;
+      for (let run = 0; run < RUNS_PER_REQUEST; run++) {
+        const start = performance.now();
+        const response = await fetch(url, { cache: "no-store" });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        bytes = (await response.arrayBuffer()).byteLength;
+        times.push(performance.now() - start);
+      }
+      return { typical: median(times), slowest: Math.max(...times), kilobytes: bytes / 1024 };
+    }
+
+    function addRow(label, content) {
+      const row = document.getElementById("perfBody").insertRow();
+      const cells = [label, ...content];
+      cells.forEach((value, index) => {
+        const cell = row.insertCell();
+        if (index >= 1 && index <= 3 && typeof value === "string") {
+          cell.className = "num";
+        }
+        if (value instanceof Node) {
+          cell.appendChild(value);
+        } else {
+          cell.textContent = value;
+        }
+      });
+    }
+
+    function verdictFor(result) {
+      const flag = document.createElement("span");
+      const problems = [];
+      if (result.typical > SLOW_MS) problems.push("Slow");
+      if (result.kilobytes > LARGE_KB) problems.push("Large");
+      flag.className = problems.length ? "flag" : "flag flag-ok";
+      flag.textContent = problems.length ? problems.join(" + ") : "OK";
+      return flag;
+    }
+
+    async function buildRequestList() {
+      const plants = await (await fetch("/api/locations")).json();
+      const targetYear = new Date().getFullYear() + 10;
+      return [
+        ["Plant list (map markers)", "/api/locations"],
+        ["Statewide stats", "/api/stats"],
+        ["Plant rankings", "/api/rankings"],
+        ["Historical trends", "/api/historical-trends"],
+        ["County shapes (map counties layer)", "/api/counties/geojson"],
+        ["Transition roadmap", `/api/transition?fuel=Coal&target_year=${targetYear}`],
+        ["Similar plants", `/api/plant/${plants[0].id}/similar`],
+        ["Data center calculator", "/api/datacenter-impact?mw=100"],
+      ];
+    }
+
+    async function runMeasurements() {
+      const button = document.getElementById("runButton");
+      const status = document.getElementById("runStatus");
+      const body = document.getElementById("perfBody");
+      button.disabled = true;
+      status.textContent = "Starting…";
+      body.replaceChildren();
+      document.getElementById("summary").textContent = "";
+
+      try {
+        const requests = await buildRequestList();
+        const results = [];
+        for (const [index, [label, url]] of requests.entries()) {
+          status.textContent = `Measuring ${index + 1} of ${requests.length}: ${label}…`;
+          try {
+            const result = await timeRequest(url);
+            results.push({ label, ...result });
+            addRow(label, [
+              Math.round(result.typical).toLocaleString(),
+              Math.round(result.slowest).toLocaleString(),
+              result.kilobytes.toFixed(1),
+              verdictFor(result),
+            ]);
+          } catch (error) {
+            addRow(label, ["—", "—", "—", `Failed (${error.message})`]);
+          }
+        }
+
+        if (results.length) {
+          const slowest = results.reduce((a, b) => (b.typical > a.typical ? b : a));
+          const heaviest = results.reduce((a, b) => (b.kilobytes > a.kilobytes ? b : a));
+          document.getElementById("summary").textContent =
+            `Slowest typical response: ${slowest.label} (${Math.round(slowest.typical)} ms). ` +
+            `Largest download: ${heaviest.label} (${heaviest.kilobytes.toFixed(0)} KB).`;
+        }
+        status.textContent = "Done.";
+      } catch (error) {
+        status.textContent = "Could not run the measurements. Please try again.";
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    document.getElementById("runButton").addEventListener("click", runMeasurements);
+    runMeasurements();
+  </script>
+</body>
+</html>

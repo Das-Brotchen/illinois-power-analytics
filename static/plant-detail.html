@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Plant Details</title>
+  <link
+    rel="icon"
+    href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%E2%9A%A1</text></svg>"
+  />
+  <script>
+    (function () {
+      const stored = localStorage.getItem("theme");
+      const theme =
+        stored || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@500;700&display=swap"
+  />
+  <style>
+    :root {
+      --bg: #f4f5f5;
+      --panel-bg: #ffffff;
+      --border: #d9dadb;
+      --text: #171819;
+      --text-muted: #6c7980;
+      --accent-blue: #3274d9;
+    }
+    :root[data-theme="dark"] {
+      --bg: #111217;
+      --panel-bg: #181b1f;
+      --border: #2c3235;
+      --text: #d8d9da;
+      --text-muted: #8e8e8e;
+      --accent-blue: #3274d9;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 0;
+    }
+    .header {
+      background-color: var(--panel-bg);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+    }
+    .nav {
+      display: flex;
+      gap: 16px;
+    }
+    .nav a {
+      text-decoration: none;
+      color: var(--accent-blue);
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .nav a:hover {
+      opacity: 0.8;
+    }
+    .theme-toggle {
+      background-color: var(--panel-bg);
+      border: 1px solid var(--border);
+      padding: 8px 16px;
+      border-radius: 20px;
+      cursor: pointer;
+      color: var(--text);
+      font-weight: 500;
+      font-size: 14px;
+    }
+    .theme-toggle:hover {
+      opacity: 0.8;
+    }
+    .container {
+      max-width: 1000px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    .main-section {
+      background-color: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 24px;
+      margin-bottom: 20px;
+      display: grid;
+      grid-template-columns: 1fr 350px;
+      gap: 24px;
+    }
+    .plant-info {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .plant-header h2 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      font-weight: 700;
+    }
+    .plant-fuel {
+      font-size: 16px;
+      color: var(--text-muted);
+      margin: 0;
+    }
+    .plant-location {
+      font-size: 14px;
+      color: var(--text-muted);
+      margin: 0;
+      font-family: 'Roboto Mono', monospace;
+    }
+    .info-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    .info-row {
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      display: none;
+    }
+    .info-row.visible {
+      display: block;
+    }
+    .info-row .label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    .info-row .value {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text);
+      font-family: 'Roboto Mono', monospace;
+    }
+    .controls {
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .controls h3 {
+      margin: 0 0 16px;
+      font-size: 14px;
+      font-weight: 600;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+    .checkbox-group {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .checkbox-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .checkbox-item input[type="checkbox"] {
+      cursor: pointer;
+      width: 18px;
+      height: 18px;
+    }
+    .checkbox-item label {
+      cursor: pointer;
+      font-size: 14px;
+      flex: 1;
+    }
+    .generation-section {
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px;
+      display: none;
+    }
+    .generation-section.visible {
+      display: block;
+    }
+    .generation-section h4 {
+      margin: 0 0 12px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .generation-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 0;
+      font-size: 13px;
+      border-bottom: 1px solid var(--border);
+    }
+    .generation-row:last-child {
+      border-bottom: none;
+    }
+    .generation-year {
+      color: var(--text-muted);
+    }
+    .generation-value {
+      font-family: 'Roboto Mono', monospace;
+      font-weight: 500;
+    }
+    .loading {
+      text-align: center;
+      color: var(--text-muted);
+      padding: 40px;
+    }
+    .error {
+      color: #f2495c;
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px;
+    }
+    @media (max-width: 760px) {
+      .main-section {
+        grid-template-columns: 1fr;
+      }
+      .info-grid {
+        grid-template-columns: 1fr;
+      }
+      .controls {
+        order: -1;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1 id="pageTitle">Plant Details</h1>
+    <div style="display: flex; gap: 16px; align-items: center;">
+      <div class="nav">
+        <a href="/">Home</a>
+        <a href="/map">Map</a>
+        <a href="/dashboard">Dashboard</a>
+        <a href="/compare">Compare</a>
+      </div>
+      <button class="theme-toggle" id="themeToggle"></button>
+    </div>
+  </div>
+
+  <div class="container">
+    <div id="content">
+      <div class="loading">Loading plant details…</div>
+    </div>
+
+    <div id="similarSection" style="display: none; background-color: var(--panel-bg); border: 1px solid var(--border); border-radius: 8px; padding: 24px; margin-bottom: 20px;">
+      <h3 style="margin: 0 0 4px;">Similar plants</h3>
+      <p style="margin: 0 0 16px; font-size: 14px; color: var(--text-muted);">
+        The closest plants using the same fuel, ranked by how near their
+        capacity and efficiency are. Useful for benchmarking this plant.
+      </p>
+      <p id="similarStatus" style="margin: 0; color: var(--text-muted);">Loading similar plants…</p>
+      <div style="overflow-x: auto;">
+        <table id="similarTable" style="width: 100%; border-collapse: collapse; font-size: 14px; display: none;"></table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function escapeHtml(value) {
+      const element = document.createElement("div");
+      element.textContent = String(value ?? "");
+      return element.innerHTML;
+    }
+
+    function updateThemeButton() {
+      const theme = document.documentElement.getAttribute("data-theme");
+      const button = document.getElementById("themeToggle");
+      button.textContent = theme === "dark" ? "☀️ Light" : "🌙 Dark";
+    }
+
+    document.getElementById("themeToggle").addEventListener("click", function () {
+      const current = document.documentElement.getAttribute("data-theme");
+      const next = current === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      localStorage.setItem("theme", next);
+      updateThemeButton();
+    });
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const plantIdFromUrl = window.location.pathname.split("/").pop();
+    const plantId = plantIdFromUrl || urlParams.get("id");
+
+    const fieldDefinitions = {
+      owner: { label: "Owner / Operator", visible: true },
+      capacity: { label: "Capacity (MW)", visible: true },
+      emissions: { label: "Annual CO₂ (tonnes)", visible: true },
+      efficiency: { label: "Efficiency (GWh/MW)", visible: true },
+      co2Intensity: { label: "CO₂ Intensity (tonnes/GWh)", visible: true },
+      dataSource: { label: "Data Source", visible: true },
+      generation: { label: "Generation History", visible: false },
+      capacityFactor: { label: "Capacity Factor", visible: false },
+      coordinates: { label: "Coordinates", visible: false },
+    };
+
+    async function loadPlantDetails() {
+      try {
+        const response = await fetch(`/api/plant/${plantId}`);
+        if (!response.ok) {
+          throw new Error("Plant not found");
+        }
+        const plant = await response.json();
+        displayPlantDetails(plant);
+        loadSimilarPlants();
+      } catch (error) {
+        const content = document.getElementById("content");
+        content.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+      }
+    }
+
+    function displayPlantDetails(plant) {
+      const content = document.getElementById("content");
+      document.getElementById("pageTitle").textContent = plant.name;
+
+      const generationYears = Object.entries(plant.generation_by_year)
+        .map(
+          ([year, gwh]) =>
+            `<div class="generation-row">
+               <span class="generation-year">${year}</span>
+               <span class="generation-value">${gwh ? gwh.toFixed(2) : "—"} GWh</span>
+             </div>`
+        )
+        .join("");
+
+      const fieldStates = { ...fieldDefinitions };
+      localStorage.getItem(`plantFields_${plantId}`) &&
+        Object.assign(fieldStates, JSON.parse(localStorage.getItem(`plantFields_${plantId}`)));
+
+      const checkboxes = Object.entries(fieldStates)
+        .map(
+          ([key, state]) =>
+            `<div class="checkbox-item">
+               <input type="checkbox" id="field_${key}" data-field="${key}"
+                      ${state.visible ? "checked" : ""} />
+               <label for="field_${key}">${escapeHtml(state.label)}</label>
+             </div>`
+        )
+        .join("");
+
+      content.innerHTML = `
+        <div class="main-section">
+          <div class="plant-info">
+            <div class="plant-header">
+              <h2>${escapeHtml(plant.name)}</h2>
+              <p class="plant-fuel">🔥 ${escapeHtml(plant.primary_fuel)}</p>
+              <p class="plant-location">${plant.lat.toFixed(4)}, ${plant.lon.toFixed(4)}</p>
+            </div>
+
+            <div class="info-grid">
+              <div class="info-row ${fieldStates.owner.visible ? "visible" : ""}" data-field="owner">
+                <div class="label">Owner / Operator</div>
+                <div class="value">${escapeHtml(plant.owner || "—")}</div>
+              </div>
+
+              <div class="info-row ${fieldStates.capacity.visible ? "visible" : ""}" data-field="capacity">
+                <div class="label">Capacity</div>
+                <div class="value">${plant.capacity_mw.toLocaleString("en-US", { maximumFractionDigits: 0 })} MW</div>
+              </div>
+
+              <div class="info-row ${fieldStates.emissions.visible ? "visible" : ""}" data-field="emissions">
+                <div class="label">Annual CO₂</div>
+                <div class="value">${(plant.estimated_co2_tonnes_per_year / 1e6).toFixed(2)}M tonnes</div>
+              </div>
+
+              <div class="info-row ${fieldStates.efficiency.visible ? "visible" : ""}" data-field="efficiency">
+                <div class="label">Efficiency</div>
+                <div class="value">${plant.efficiency_gwh_per_mw ? plant.efficiency_gwh_per_mw.toFixed(2) + " GWh/MW" : "—"}</div>
+              </div>
+
+              <div class="info-row ${fieldStates.co2Intensity.visible ? "visible" : ""}" data-field="co2Intensity">
+                <div class="label">CO₂ Intensity</div>
+                <div class="value">${plant.co2_intensity_tonnes_per_gwh ? plant.co2_intensity_tonnes_per_gwh.toFixed(2) + " t/GWh" : "—"}</div>
+              </div>
+
+              <div class="info-row ${fieldStates.dataSource.visible ? "visible" : ""}" data-field="dataSource">
+                <div class="label">Data Source</div>
+                <div class="value">${escapeHtml(plant.data_source)}</div>
+              </div>
+
+              <div class="info-row ${fieldStates.capacityFactor.visible ? "visible" : ""}" data-field="capacityFactor">
+                <div class="label">Capacity Factor</div>
+                <div class="value">${
+                  plant.predicted_capacity_factor
+                    ? (plant.predicted_capacity_factor * 100).toFixed(1) + "%"
+                    : "—"
+                }</div>
+              </div>
+
+              <div class="info-row ${fieldStates.coordinates.visible ? "visible" : ""}" data-field="coordinates">
+                <div class="label">Latitude</div>
+                <div class="value">${plant.lat.toFixed(6)}</div>
+              </div>
+
+              <div class="info-row ${fieldStates.coordinates.visible ? "visible" : ""}" data-field="coordinates">
+                <div class="label">Longitude</div>
+                <div class="value">${plant.lon.toFixed(6)}</div>
+              </div>
+            </div>
+
+            <div class="generation-section ${fieldStates.generation.visible ? "visible" : ""}" data-field="generation">
+              <h4>Generation by Year</h4>
+              ${generationYears}
+            </div>
+          </div>
+
+          <div class="controls">
+            <h3>Show Fields</h3>
+            <div class="checkbox-group">
+              ${checkboxes}
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.querySelectorAll(".checkbox-item input").forEach((checkbox) => {
+        checkbox.addEventListener("change", (e) => {
+          const field = e.target.dataset.field;
+          const isChecked = e.target.checked;
+
+          fieldStates[field].visible = isChecked;
+          localStorage.setItem(`plantFields_${plantId}`, JSON.stringify(fieldStates));
+
+          document.querySelectorAll(`[data-field="${field}"]`).forEach((el) => {
+            if (isChecked) {
+              el.classList.add("visible");
+            } else {
+              el.classList.remove("visible");
+            }
+          });
+        });
+      });
+    }
+
+    function renderSimilarPlants(similar) {
+      const table = document.getElementById("similarTable");
+      table.replaceChildren();
+
+      const headerRow = table.insertRow();
+      for (const title of ["Plant", "Capacity (MW)", "Efficiency (GWh/MW)", "CO₂ (t/yr)"]) {
+        const th = document.createElement("th");
+        th.textContent = title;
+        th.style.cssText =
+          "text-align: left; padding: 8px; color: var(--text-muted); font-size: 12px; font-weight: 500; border-bottom: 1px solid var(--border);";
+        headerRow.appendChild(th);
+      }
+
+      for (const plant of similar) {
+        const row = table.insertRow();
+        const link = document.createElement("a");
+        link.href = `/plant/${plant.id}`;
+        link.textContent = plant.name;
+        link.style.color = "var(--accent-blue)";
+
+        const efficiency =
+          plant.efficiency_gwh_per_mw === null ? "—" : plant.efficiency_gwh_per_mw.toFixed(2);
+        const cells = [
+          link,
+          Math.round(plant.capacity_mw).toLocaleString(),
+          efficiency,
+          Math.round(plant.estimated_co2_tonnes_per_year).toLocaleString(),
+        ];
+        for (const content of cells) {
+          const td = row.insertCell();
+          td.style.cssText = "padding: 8px; border-bottom: 1px solid var(--border);";
+          if (typeof content === "string") {
+            td.textContent = content;
+          } else {
+            td.appendChild(content);
+          }
+        }
+      }
+    }
+
+    function loadSimilarPlants() {
+      const section = document.getElementById("similarSection");
+      const status = document.getElementById("similarStatus");
+      section.style.display = "block";
+
+      fetch(`/api/plant/${plantId}/similar`)
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error("Request failed");
+          }
+          return response.json();
+        })
+        .then((data) => {
+          if (data.similar.length === 0) {
+            status.textContent = `No other ${data.fuel} plants to compare with.`;
+            return;
+          }
+          status.style.display = "none";
+          document.getElementById("similarTable").style.display = "table";
+          renderSimilarPlants(data.similar);
+        })
+        .catch(() => {
+          status.textContent = "Failed to load similar plants. Please try refreshing the page.";
+        });
+    }
+
+    updateThemeButton();
+    loadPlantDetails();
+  </script>
+</body>
+</html>
