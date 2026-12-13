@@ -76,3 +76,10 @@ No secrets in source code; keep them in `.env` or platform configuration. Valida
 - Small, logical commits with messages that explain why. Build and test first.
 - Commit when something works and I have tried it, then push. At the end of a session, update `PLAN.md`, commit and push, noting anything unfinished.
 - Never force-push, rewrite history, delete branches, or commit secrets or build output.
+- This workspace sets `GIT_AUTHOR_*` and `GIT_COMMITTER_*` environment variables that override `git config`. On every commit, override all four:
+  ```bash
+  GIT_AUTHOR_NAME="Gene-Yo Chang" GIT_COMMITTER_NAME="Gene-Yo Chang" \
+  GIT_AUTHOR_EMAIL="204637273+Das-Brotchen@users.noreply.github.com" \
+  GIT_COMMITTER_EMAIL="204637273+Das-Brotchen@users.noreply.github.com" \
+  git commit
+  ```
